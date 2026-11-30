@@ -3,9 +3,12 @@
 //
 //   GET /api/product-info?brand=Bamboo%20Garden&name=Pad%20Thai&barcode=4023900545644&url=https://…
 //
-// Alles steckt bewusst in einer Datei: Vercel bündelt jede Datei in api/ einzeln.
+// Websuche: Gemini mit Google-Suche (GEMINI_API_KEY, kostenloses Kontingent), sonst Tavily (TAVILY_API_KEY),
+// sonst DuckDuckGo (von Vercel aus oft gesperrt). Rangfolge der Treffer: Markenseite → Adresse von der Verpackung
+// (oft nur ein Vertriebspartner) → Online-Händler → Supermarkt (z. B. REWE).
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
+import { envMatching, geminiKey } from './_auth.js'
 
 export interface ProductInfoQuery {
   name?: string
@@ -45,7 +48,7 @@ interface Ctx {
 }
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; WheatShield/0.1; Produktinformationen fuer Zoeliakie)'
-const DEADLINE_MS = 9000
+const DEADLINE_MS = 25000
 const MAX_FETCHES = 40
 const MAX_BYTES = 1_500_000
 const ACCEPT_SCORE = 2
@@ -241,6 +244,8 @@ interface Page {
   glutenStatements: string[]
   allergens: string | null
   imageUrl?: string | null
+  /** Sprache laut <html lang>, z. B. „de“ */
+  lang?: string | null
   links: { href: string; label: string }[]
 }
 
@@ -308,6 +313,7 @@ export function parsePage(url: string, html: string): Page {
     glutenStatements: extractGlutenStatements(plain),
     allergens: extractAllergens(plain),
     imageUrl: extractImage(url, html),
+    lang: /<html[^>]*\blang=["']?([a-zA-Z-]+)/i.exec(html)?.[1]?.toLowerCase() ?? null,
     links,
   }
 }
@@ -356,8 +362,24 @@ export function isIdentified(page: Page, q: ProductInfoQuery): boolean {
 }
 
 /** Wie sicher ist, dass die Seite genau dieses Produkt beschreibt? */
+/**
+ * Seite für einen anderen Markt (englisch, indisch, französisch …)? Rezepturen unterscheiden sich je Land – solche Seiten
+ * zählen nie als „dasselbe Produkt“ und verlieren gegen deutschsprachige Seiten.
+ */
+export function isForeignPage(page: Pick<Page, 'url' | 'lang'>): boolean {
+  if (page.lang && !page.lang.startsWith('de')) return true
+  let path: string
+  try {
+    path = new URL(page.url).pathname.toLowerCase()
+  } catch {
+    return false
+  }
+  if (/\/de([-_/]|$)/.test(path)) return false
+  return /\/(en|fr|it|es|nl|pl|pt|in|us|uk|gb|au|ca|cn|jp)([-_/]|$)/.test(path)
+}
+
 export function relevance(page: Page, q: ProductInfoQuery): number {
-  let score = 0
+  let score = isForeignPage(page) ? -1 : 0
   if (q.barcode && page.text.replace(/\D/g, ' ').includes(q.barcode)) score += 3
   const tokens = nameTokens(q.name, q.brand)
   if (tokens.length > 0) {
@@ -457,14 +479,128 @@ function resultLinks(html: string): string[] {
   return urls
 }
 
-/** Websuche über DuckDuckGo (ohne API-Schlüssel); die Suche ist gelegentlich gedrosselt, daher zwei Wege. */
-async function webSearch(query: string, ctx: Ctx): Promise<string[]> {
+/** Websuche über DuckDuckGo (ohne API-Schlüssel); von Vercel aus oft gesperrt, daher nur Notlösung. */
+async function duckDuckGo(query: string, ctx: Ctx): Promise<string[]> {
   for (const endpoint of ['https://html.duckduckgo.com/html/', 'https://lite.duckduckgo.com/lite/']) {
     const res = await safeFetch(`${endpoint}?q=${encodeURIComponent(query)}`, ctx)
     const urls = res ? resultLinks(res.text) : []
     if (urls.length > 0) return urls
   }
   return []
+}
+
+const timeLeft = (ctx: Ctx, max: number) => Math.max(1000, Math.min(max, ctx.deadline - Date.now() - 4000))
+
+/** Google-Grounding liefert Umleitungsadressen; die eigentliche Seite steht im Location-Header. */
+async function resolveRedirect(uri: string): Promise<string | null> {
+  if (!/grounding-api-redirect|vertexaisearch/.test(uri)) return uri
+  const res = await fetch(uri, { redirect: 'manual', signal: AbortSignal.timeout(4000) }).catch(() => null)
+  const location = res?.headers.get('location')
+  return location && /^https?:\/\//.test(location) ? location : null
+}
+
+/** Websuche über Gemini mit Google-Suche: Produktseiten mit Zutatenliste, Markenseite bevorzugt. */
+export async function geminiSearch(query: string, ctx: Ctx, apiKey = geminiKey()): Promise<string[]> {
+  if (!apiKey) return []
+  const prompt =
+    `Finde Webseiten mit der Zutatenliste dieses Lebensmittels: "${query}". ` +
+    'Bevorzuge die offizielle Seite der Marke bzw. des Herstellers, danach Online-Shops und Supermärkte (z. B. REWE). ' +
+    'Antworte nur mit den vollständigen Adressen (URLs) der Produktseiten, eine pro Zeile, die beste zuerst.'
+  const models = [process.env.GEMINI_SEARCH_MODEL, 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter((m): m is string => Boolean(m))
+  for (const model of [...new Set(models)]) {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0 } }),
+      signal: AbortSignal.timeout(timeLeft(ctx, 15000)),
+    }).catch(() => null)
+    if (!res?.ok) {
+      console.error(`Gemini-Suche ${model}: ${res?.status ?? 'keine Antwort'}`)
+      continue
+    }
+    const data = (await res.json().catch(() => null)) as {
+      candidates?: { content?: { parts?: { text?: string }[] }; groundingMetadata?: { groundingChunks?: { web?: { uri?: string } }[] } }[]
+    } | null
+    const candidate = data?.candidates?.[0]
+    const text = candidate?.content?.parts?.map((p) => p.text ?? '').join('\n') ?? ''
+    const grounded = await Promise.all(
+      (candidate?.groundingMetadata?.groundingChunks ?? [])
+        .map((c) => c.web?.uri)
+        .filter((u): u is string => Boolean(u))
+        .slice(0, 8)
+        .map(resolveRedirect),
+    )
+    const named = [...text.matchAll(/https?:\/\/[^\s)"'<>\]]+/g)].map((m) => m[0].replace(/[.,;]+$/, ''))
+    const urls = [...new Set([...grounded.filter((u): u is string => Boolean(u)), ...named])].filter((u) => !/vertexaisearch|google\./.test(u))
+    ctx.checked.push(`gemini-suche:${model}`)
+    if (urls.length > 0) return urls
+  }
+  return []
+}
+
+/** Websuche über Tavily (TAVILY_API_KEY, kostenloses Monatskontingent). */
+async function tavilySearch(query: string, ctx: Ctx): Promise<string[]> {
+  const apiKey = envMatching(/^tavily(_api)?_key$/i)
+  if (!apiKey) return []
+  const res = await fetch('https://api.tavily.com/search', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({ api_key: apiKey, query, max_results: 8, search_depth: 'basic' }),
+    signal: AbortSignal.timeout(timeLeft(ctx, 8000)),
+  }).catch(() => null)
+  if (!res?.ok) return []
+  const data = (await res.json().catch(() => null)) as { results?: { url?: string }[] } | null
+  ctx.checked.push('tavily-suche')
+  return (data?.results ?? []).map((r) => r.url).filter((u): u is string => Boolean(u))
+}
+
+/** Websuche mit dem ersten Anbieter, der Treffer liefert. */
+async function webSearch(query: string, ctx: Ctx): Promise<string[]> {
+  for (const search of [() => geminiSearch(query, ctx), () => tavilySearch(`${query} Zutaten`, ctx), () => duckDuckGo(`${query} Zutaten`, ctx)]) {
+    const urls = await search().catch(() => [])
+    if (urls.length > 0) return urls
+  }
+  return []
+}
+
+const GROCERS = /(^|\.)(rewe|edeka|edeka24|kaufland|lidl|aldi|aldi-nord|aldi-sued|netto-online|penny|globus|real|norma-online|famila|marktkauf|tegut|bringmeister|knuspr|flink|picnic|spar|billa|hofer|migros|coop)\./i
+
+export type HitKind = 'marke' | 'verpackung' | 'haendler' | 'supermarkt'
+const HIT_ORDER: Record<HitKind, number> = { marke: 0, verpackung: 1, haendler: 2, supermarkt: 3 }
+
+/**
+ * Einordnung eines Suchtreffers: Steckt die Marke oder der Produktname in der Domain, ist es (wahrscheinlich) die
+ * Markenseite. Adressen von der Verpackung sind oft nur Vertriebspartner. Unbrauchbare Seiten (soziale Netzwerke,
+ * Marktplätze) fallen heraus (`null`).
+ */
+export function classifyHit(url: string, q: ProductInfoQuery): HitKind | null {
+  let host: string
+  try {
+    host = new URL(url).hostname.toLowerCase()
+  } catch {
+    return null
+  }
+  if (NOT_RETAILER.test(host)) return null
+  const label = registrable(host).split('.').slice(0, -1).join('').replace(/[^a-z0-9]/g, '')
+  const words = normalize(q.name ?? '').split(/[^a-z0-9]+/).filter((w) => w.length >= 2 && !STOPWORDS.has(w))
+  const slugs = [brandSlug(q.brand), words.slice(0, 2).join(''), ...words.filter((w) => w.length >= 5)].filter((x) => x.length >= 4)
+  if (slugs.some((x) => label.includes(x))) return 'marke'
+  if (q.urls.some((u) => {
+    try {
+      return registrable(new URL(u).hostname) === registrable(host)
+    } catch {
+      return false
+    }
+  })) return 'verpackung'
+  return GROCERS.test(host) ? 'supermarkt' : 'haendler'
+}
+
+/** Treffer nach Rangfolge sortieren (stabile Reihenfolge innerhalb einer Gruppe). */
+export function rankHits(urls: string[], q: ProductInfoQuery): { url: string; kind: HitKind }[] {
+  return urls
+    .map((url) => ({ url, kind: classifyHit(url, q) }))
+    .filter((h): h is { url: string; kind: HitKind } => h.kind !== null)
+    .sort((a, b) => HIT_ORDER[a.kind] - HIT_ORDER[b.kind] || Number(isForeignPage({ url: a.url })) - Number(isForeignPage({ url: b.url })))
 }
 
 export async function findProductInfo(q: ProductInfoQuery): Promise<ProductInfoResult> {
@@ -485,7 +621,10 @@ export async function findProductInfo(q: ProductInfoQuery): Promise<ProductInfoR
   }
   const best = () => pickBest(pages, q).hit
   const done = (): ProductInfoResult => {
-    const { hit, ambiguous, exact } = pickBest(pages, q)
+    const picked = pickBest(pages, q)
+    const { hit, ambiguous } = picked
+    // Seiten für andere Länder: nur Notlösung, nie „exakt“ (dann hat die Verpackung Vorrang)
+    const exact = picked.exact && !(hit && isForeignPage(hit.page))
     if (hit) {
       // Zweite Seite zum Vergleich: ebenfalls eindeutig dieses Produkt, aber eine andere Website
       const second = pages
@@ -529,9 +668,15 @@ export async function findProductInfo(q: ProductInfoQuery): Promise<ProductInfoR
   }
   if (!canMatch) return done()
 
-  // 1) Bekannte Adressen: von der Verpackung, geratene Hersteller-Domains
+  // 0) Websuche nach Marke + Produkt – findet Marken-, Händler- und Supermarktseiten
+  const distinctive = [...(q.hints ?? [])].sort((a, b) => b.length - a.length).slice(0, 3)
+  const query = [q.brand?.split(',')[0], q.name ?? distinctive.join(' ')].filter(Boolean).join(' ') || q.barcode || ''
+  const hits = query ? rankHits(await webSearch(query, ctx), q) : []
+  const brandHits = hits.filter((h) => h.kind === 'marke' || h.kind === 'verpackung').map((h) => h.url).slice(0, 4)
+
+  // 1) Markenseiten aus der Suche zuerst, dann bekannte Adressen (Verpackung, geratene Domains)
   const sites = candidateSites(q)
-  await Promise.all(sites.map(visit))
+  await Promise.all([...brandHits, ...sites].map(visit))
   if (best()) return done()
 
   // 2) Von dort auf passende Produktseiten weiterklicken
@@ -593,31 +738,18 @@ export async function findProductInfo(q: ProductInfoQuery): Promise<ProductInfoR
     if (best()) return done()
   }
 
-  // 3) Suche auf der Hersteller-Seite, dann Websuche
-  const distinctive = [...(q.hints ?? [])].sort((a, b) => b.length - a.length).slice(0, 3)
-  const query = [q.brand?.split(',')[0], q.name ?? distinctive.join(' ')].filter(Boolean).join(' ')
+  // 3) Suche auf der Hersteller-Seite
   const hosts = [...new Set(pages.map((p) => new URL(p.url).origin))].slice(0, 1)
   for (const origin of hosts) {
     if (query) await visit(`${origin}/?s=${encodeURIComponent(query)}`)
   }
-  const searchHits = await webSearch(`${query || q.barcode} Zutaten`, ctx)
-  const slug = brandSlug(q.brand)
-  const manufacturerHits = searchHits
-    .filter((u) => {
-      try {
-        const host = normalize(new URL(u).hostname).replace(/[^a-z0-9]/g, '')
-        return (slug && host.includes(slug)) || sites.some((s) => registrable(new URL(s).hostname) === registrable(new URL(u).hostname))
-      } catch {
-        return false
-      }
-    })
-    .slice(0, 3)
-  await Promise.all(manufacturerHits.map(visit))
   if (best()) return done()
+  const manufacturerHits = brandHits
 
   // 4) Ersatz: Händlerseiten, die das Produkt anbieten (nur wenn Name oder Barcode die Seite eindeutig zuordnen)
-  const retailerHits = searchHits.filter((u) => !manufacturerHits.includes(u) && !NOT_RETAILER.test(u)).slice(0, 5)
-  await Promise.all(retailerHits.map(visit))
+  // erst Online-Händler, dann Supermärkte (z. B. REWE)
+  await Promise.all(hits.filter((h) => h.kind === 'haendler').slice(0, 4).map((h) => visit(h.url)))
+  if (!best()) await Promise.all(hits.filter((h) => h.kind === 'supermarkt').slice(0, 3).map((h) => visit(h.url)))
   const retailer = best()
   if (retailer) {
     const manufacturerHosts = new Set([...sites, ...manufacturerHits].map((u) => registrable(new URL(u).hostname)))

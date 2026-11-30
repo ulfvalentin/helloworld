@@ -3,7 +3,7 @@
   "framework": "vite",
   "functions": {
     "api/product-info.ts": {
-      "maxDuration": 15
+      "maxDuration": 40
     },
     "api/feedback.ts": {
       "maxDuration": 15

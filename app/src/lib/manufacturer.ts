@@ -36,7 +36,7 @@ export async function lookupManufacturer(q: ManufacturerQuery): Promise<Manufact
   for (const u of q.urls ?? []) params.append('url', u)
   for (const h of q.hints ?? []) params.append('hint', h)
   try {
-    const res = await fetch(`/api/product-info?${params}`, { signal: AbortSignal.timeout(20000) })
+    const res = await fetch(`/api/product-info?${params}`, { signal: AbortSignal.timeout(40000) })
     if (!res.ok || !/json/.test(res.headers.get('content-type') ?? '')) return null
     return (await res.json()) as ManufacturerResult
   } catch {
