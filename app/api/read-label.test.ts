@@ -85,8 +85,12 @@ describe('POST /api/read-label (Gemini)', () => {
 
   it('GET: Diagnose ohne Fotos', async () => {
     process.env.GEMINI_API_KEY = 'g'
-    stub(() => Response.json({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }, { name: 'models/text-embedding', supportedGenerationMethods: ['embedContent'] }] }))
+    stub((url) =>
+      url.includes('generateContent')
+        ? Response.json({ candidates: [{ groundingMetadata: { groundingChunks: [{}, {}] } }] })
+        : Response.json({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }, { name: 'models/text-embedding', supportedGenerationMethods: ['embedContent'] }] }),
+    )
     const res = await handler.fetch(new Request('https://x.test/api/read-label'))
-    expect(await res.json()).toMatchObject({ provider: 'gemini', keyValid: true, available: ['gemini-2.5-flash'] })
+    expect(await res.json()).toMatchObject({ provider: 'gemini', keyValid: true, available: ['gemini-2.5-flash'], search: { 'gemini-2.5-flash': 'ok, 2 Treffer' } })
   })
 })

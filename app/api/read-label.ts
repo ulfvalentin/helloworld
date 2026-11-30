@@ -184,7 +184,25 @@ async function diagnose(): Promise<Response> {
   const available = (data?.models ?? [])
     .filter((m) => m.supportedGenerationMethods?.includes('generateContent') && /flash/.test(m.name))
     .map((m) => m.name.replace(/^models\//, ''))
-  return json({ provider: 'gemini', keyValid: true, tried: GEMINI_MODELS(), available })
+  // Websuche (Google-Grounding) testen: Status und Fehlermeldung je Modell, ohne Schlüssel preiszugeben
+  const search: Record<string, string> = {}
+  for (const model of [process.env.GEMINI_SEARCH_MODEL, 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter((m): m is string => Boolean(m))) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': gemini },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Offizielle Website von Ferrero Tic Tac?' }] }], tools: [{ google_search: {} }] }),
+      signal: AbortSignal.timeout(15000),
+    }).catch(() => null)
+    if (!r) search[model] = 'keine Antwort'
+    else if (r.ok) {
+      const d = (await r.json().catch(() => null)) as { candidates?: { groundingMetadata?: { groundingChunks?: unknown[] } }[] } | null
+      search[model] = `ok, ${d?.candidates?.[0]?.groundingMetadata?.groundingChunks?.length ?? 0} Treffer`
+    } else {
+      const msg = ((await r.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? ''
+      search[model] = `${r.status}: ${msg.slice(0, 160)}`
+    }
+  }
+  return json({ provider: 'gemini', keyValid: true, tried: GEMINI_MODELS(), available, search })
 }
 
 async function readWithClaude(images: ImageInput[], apiKey: string): Promise<Outcome> {
