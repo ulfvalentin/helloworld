@@ -91,14 +91,16 @@ export function EmailImport({ onSaved }: { onSaved: (p: Product, notice?: string
     if (analysis || saved) result.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
   }, [analysis, saved])
 
+  const [loadingInbox, setLoadingInbox] = useState(false)
+  const loadInbox = () => {
+    setLoadingInbox(true)
+    return listInbox()
+      .catch(() => ({ ready: false, mails: [] }))
+      .then((r) => setInbox(r))
+      .finally(() => setLoadingInbox(false))
+  }
   useEffect(() => {
-    let live = true
-    listInbox()
-      .then((r) => live && setInbox(r))
-      .catch(() => live && setInbox({ ready: false, mails: [] }))
-    return () => {
-      live = false
-    }
+    void loadInbox()
   }, [])
 
   async function read(text: string, mail: InboxMail | null = null) {
@@ -234,9 +236,15 @@ export function EmailImport({ onSaved }: { onSaved: (p: Product, notice?: string
         )}
       </div>
 
-      {inbox?.ready && inbox.mails.length > 0 && (
+      {inbox?.ready && (
         <div className="card stack" data-section="inbox">
-          <h3>Posteingang ({inbox.mails.length})</h3>
+          <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
+            <h3>Posteingang{inbox.mails.length ? ` (${inbox.mails.length})` : ''}</h3>
+            <button type="button" className="secondary" onClick={() => void loadInbox()} disabled={loadingInbox} style={{ flex: '0 0 auto' }}>
+              {loadingInbox ? 'Lade …' : 'Aktualisieren'}
+            </button>
+          </div>
+          {inbox.mails.length === 0 && <p className="muted small">Keine neuen weitergeleiteten Mails.</p>}
           {inbox.mails.map((m) => (
             <div key={m.id} className="stack" style={{ gap: 6 }}>
               <strong>{m.subject || '(ohne Betreff)'}</strong>
