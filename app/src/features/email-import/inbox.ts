@@ -17,7 +17,8 @@ export const INBOUND_ADDRESS = (import.meta.env.VITE_INBOUND_EMAIL as string | u
 
 /** `ready: false`, wenn die Tabelle noch fehlt (Migration nicht ausgeführt) oder keine Datenbank angebunden ist. */
 export async function listInbox(): Promise<{ ready: boolean; mails: InboxMail[] }> {
-  if (!supabase) return { ready: false, mails: [] }
+  // Demo-Modus: Abschnitt zum Weiterleiten trotzdem zeigen (leerer Posteingang)
+  if (!supabase) return { ready: true, mails: [] }
   const { data, error } = await supabase
     .from('inbound_emails')
     .select('id, received_at, forwarded_by_email, subject, body, attachments, authentication, status')

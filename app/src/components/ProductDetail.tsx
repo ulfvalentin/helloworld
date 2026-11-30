@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { completeFromManufacturer } from '../features/email-import/completeProduct'
-import { CONFIRMATION_VALID_MONTHS, classify } from '../lib/classify'
+import { CONFIRMATION_VALID_MONTHS, classify, oatNote } from '../lib/classify'
 import { contactDomain } from '../lib/contact'
 import { formatDate, infoAge } from '../lib/infoAge'
 import { lookupManufacturer } from '../lib/manufacturer'
@@ -125,7 +125,9 @@ export function ProductDetail({
           )}
         </div>
       )}
-      <Verdict result={result} onClose={onBack} />
+      <Verdict result={result} onClose={onBack}>
+        {result.status !== 'contains_gluten' && oatNote(product.name, product.ingredients_text) && <p className="notice-box warn">{oatNote(product.name, product.ingredients_text)}</p>}
+      </Verdict>
 
       <div className="card stack">
         <h3>Herstellerbestätigungen</h3>

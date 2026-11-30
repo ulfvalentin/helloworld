@@ -1,12 +1,15 @@
 // Alle Icons der App: flach, einfarbig (erben die Textfarbe), Linienstärke 2 auf 24-px-Raster.
 // Regeln: public/brand/BRAND.md → „Icons“. Keine Emojis, keine mehrfarbigen Icons.
 import {
+  ArrowLeft,
   Camera,
+  Copy,
   Check,
   CircleCheck,
   CircleHelp,
   Database,
   ExternalLink,
+  House,
   ImageUp,
   Info,
   LoaderCircle,
@@ -18,6 +21,7 @@ import {
   ShieldCheck,
   TriangleAlert,
   User,
+  UserPlus,
   Wheat,
   X,
   type LucideProps,
@@ -32,7 +36,11 @@ function icon(Base: IconComponent): IconComponent {
   }
 }
 
+export const ArrowLeftIcon = icon(ArrowLeft)
 export const CameraIcon = icon(Camera)
+export const CopyIcon = icon(Copy)
+export const HouseIcon = icon(House)
+export const UserPlusIcon = icon(UserPlus)
 export const CheckIcon = icon(Check)
 export const CircleCheckIcon = icon(CircleCheck)
 export const CircleHelpIcon = icon(CircleHelp)

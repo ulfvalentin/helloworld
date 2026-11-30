@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { STATUS_META, type Classification } from '../lib/classify'
 import { XIcon } from './icons'
 import { STATUS_ICON } from './statusIcons'
@@ -6,7 +7,7 @@ import { STATUS_ICON } from './statusIcons'
  * Ergebnis-Banner (volle Breite, Farbe der Statusstufe, Symbolkreis, Urteil, eine Unterzeile) und darunter die
  * Beleg-Karte mit den gefundenen Wörtern. Das Urteil wird per aria-live angesagt.
  */
-export function Verdict({ result, onClose }: { result: Classification; onClose?: () => void }) {
+export function Verdict({ result, onClose, children }: { result: Classification; onClose?: () => void; /** steht zwischen Urteil und Begründung (z. B. welches Produkt) */ children?: ReactNode }) {
   const meta = STATUS_META[result.status]
   const Icon = STATUS_ICON[result.status]
   return (
@@ -25,6 +26,7 @@ export function Verdict({ result, onClose }: { result: Classification; onClose?:
           <p className="banner-sub">{meta.sub}</p>
         </div>
       </section>
+      {children}
       <section className="card evidence" aria-label="Begründung">
         <h3 className="label">Warum?</h3>
         <ul>

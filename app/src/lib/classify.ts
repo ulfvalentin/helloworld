@@ -318,8 +318,13 @@ export function classify(input: ClassificationInput): Classification {
  */
 export const STATUS_META: Record<GlutenStatus, { label: string; short: string; tone: 'safe' | 'warn' | 'danger'; sub: string }> = {
   verified_gluten_free: { label: 'Sicher glutenfrei lt. Hersteller', short: 'Sicher', tone: 'safe', sub: 'Der Hersteller hat Glutenfreiheit bestätigt' },
-  unverified_gluten_free: { label: 'Keine glutenhaltigen Zutaten', short: 'Keine Gluten-Zutat', tone: 'safe', sub: 'Kreuzkontamination ist nicht ausgeschlossen' },
+  unverified_gluten_free: { label: 'Keine glutenhaltigen Zutaten', short: 'Keine Gluten-Zutat', tone: 'safe', sub: 'Spuren von Gluten sind möglich – der Hersteller hat es nicht bestätigt' },
   may_contain_gluten: { label: 'Kann Spuren von Gluten enthalten', short: 'Spuren', tone: 'warn', sub: 'Bitte Verpackung selbst prüfen' },
   contains_gluten: { label: 'Enthält Gluten', short: 'Gluten', tone: 'danger', sub: 'Nicht geeignet bei Zöliakie' },
   unknown: { label: 'Unbekannt', short: 'Unbekannt', tone: 'warn', sub: 'Bitte Verpackung selbst prüfen' },
+}
+
+/** Hafer verträgt nicht jeder mit Zöliakie – auch glutenfreien nicht. Hinweis, wenn Hafer im Spiel ist. */
+export function oatNote(...texts: (string | null | undefined)[]): string | null {
+  return texts.some((t) => t && /hafer|oat/i.test(t)) ? 'Hinweis: Hafer – auch glutenfreien – verträgt nicht jeder mit Zöliakie.' : null
 }

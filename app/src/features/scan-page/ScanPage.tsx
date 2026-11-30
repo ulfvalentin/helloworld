@@ -3,7 +3,7 @@ import { PencilIcon, SearchIcon } from '../../components/icons'
 import { CheckProgress } from '../../components/CheckProgress'
 import { PhotoButtons } from '../../components/PhotoButtons'
 import { Verdict } from '../../components/Verdict'
-import { classify } from '../../lib/classify'
+import { classify, oatNote } from '../../lib/classify'
 import { lookupManufacturer } from '../../lib/manufacturer'
 import { repository } from '../../lib/repository'
 import { assembleDraft } from '../../lib/runCheck'
@@ -21,6 +21,7 @@ import { ProductSummary } from './ProductSummary'
 export function ScanPage({
   draft,
   onSaved,
+  onSavedNext,
   onCancel,
   onAddPhotos,
   steps = null,
@@ -28,6 +29,8 @@ export function ScanPage({
 }: {
   draft: Draft
   onSaved: (p: Product) => void
+  /** Nach dem Speichern direkt das nächste Produkt prüfen (ohne Angabe: Knopf fehlt) */
+  onSavedNext?: (p: Product) => void
   onCancel: () => void
   /** Prüft erneut mit den bisherigen plus diesen Fotos; `carry` übernimmt die bisherigen Angaben */
   onAddPhotos?: (files: File[], carry: { barcode: string | null; name: string | null; brand: string | null }) => void
@@ -45,6 +48,7 @@ export function ScanPage({
   const [looking, setLooking] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   const reliable = ingredients.trusted || edited
   const result = useMemo(
     () =>
@@ -120,7 +124,7 @@ export function ScanPage({
     setLooking(false)
   }
 
-  async function save() {
+  async function save(next = false) {
     setSaving(true)
     setError(null)
     try {
@@ -129,7 +133,8 @@ export function ScanPage({
       const toSave = reliable ? input : { ...input, ingredients_text: null }
       const product = await repository.saveProduct(toSave, draft.existing?.id)
       await repository.recordScan(product.id, draft.ocrText)
-      onSaved(product)
+      if (next && onSavedNext) onSavedNext(product)
+      else onSaved(product)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -137,127 +142,155 @@ export function ScanPage({
     }
   }
 
+  const discard = () => (context.edit ? onCancel() : setConfirmDiscard(true))
+  // Hafer-Hinweis nur, wenn das Urteil nicht ohnehin „Enthält Gluten“ lautet
+  const oat = result.status === 'contains_gluten' ? null : oatNote(input.name, input.ingredients_text)
+  const nextFlow = !context.edit && Boolean(onSavedNext)
+  // Ohne Namen findet man den Eintrag in der Datenbank nicht wieder
+  const needsName = !context.edit && !input.name?.trim()
+  const nameHint = needsName && <p className="lead">Bitte zuerst den Produktnamen eintragen.</p>
+  const saveError = error && <p className="error" role="alert">Speichern hat nicht geklappt. Bitte noch einmal tippen. ({error})</p>
   return (
     <div className="stack scan-page" aria-label="Scan-Seite" data-page="scan-page">
-      <Verdict result={result} onClose={onCancel} />
-      <ProductSummary input={input} identity={check.identity} />
+      <Verdict result={result}>
+        <ProductSummary input={input} identity={check.identity} />
+        {needsName && (
+          <label className="required-name">
+            Wie heißt das Produkt? (steht vorne auf der Packung)
+            <input value={input.name ?? ''} onChange={(e) => set('name', e.target.value || null)} autoComplete="off" />
+          </label>
+        )}
+        {oat && <p className="notice-box warn">{oat}</p>}
+      </Verdict>
 
       {needsMorePhotos && photoCard}
 
-      <div className="card stack">
-        <h3>Zutaten</h3>
-        {editing ? (
-          <textarea
-            rows={6}
-            value={input.ingredients_text ?? ''}
-            onChange={(e) => {
-              set('ingredients_text', e.target.value || null)
-              setEdited(true)
-            }}
-            aria-label="Zutaten"
-          />
-        ) : (
-          <IngredientsSection
-            text={input.ingredients_text}
-            info={ingredients}
-            edited={edited}
-            reconciliation={check.reconciliation}
-          />
-        )}
-        <div className="row">
-          <button type="button" onClick={() => setEditing(!editing)}>
-            {editing ? (
-              'Fertig'
-            ) : (
-              <>
-                <PencilIcon /> Zutaten korrigieren
-              </>
-            )}
+      {nextFlow ? (
+        <>
+          <button type="button" onClick={() => save()} disabled={saving || needsName}>
+            Speichern und Eintrag ansehen
           </button>
-          {ingredients.source !== 'hersteller' && (
-            <button type="button" onClick={checkManufacturer} disabled={looking || !canSearch}>
-              {looking ? (
-                'Suche läuft …'
+          <button type="button" className="text-button" onClick={discard}>
+            Nicht speichern
+          </button>
+          <div className="action-bar stack">
+            {nameHint}
+            {saveError}
+            <button className="primary" onClick={() => save(true)} disabled={saving || needsName}>
+              {saving ? 'Speichere …' : 'Speichern – nächstes Produkt'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          {nameHint}
+          {saveError}
+          <button className="primary" onClick={() => save()} disabled={saving || needsName}>
+            {saving ? 'Speichere …' : draft.existing ? 'Änderungen speichern' : 'In Datenbank speichern'}
+          </button>
+          <button type="button" className="text-button" onClick={discard}>
+            {context.edit ? 'Abbrechen' : 'Nicht speichern'}
+          </button>
+        </>
+      )}
+
+      {confirmDiscard && (
+        <div className="dialog-backdrop" onClick={() => setConfirmDiscard(false)}>
+          <div className="card stack dialog" role="alertdialog" aria-modal="true" aria-label="Prüfung verwerfen" onClick={(e) => e.stopPropagation()}>
+            <p className="lead">
+              <strong>Prüfung wirklich verwerfen?</strong>
+            </p>
+            <p>Das Ergebnis wird nicht gespeichert.</p>
+            <button type="button" className="primary" onClick={() => setConfirmDiscard(false)} autoFocus>
+              Zurück zum Ergebnis
+            </button>
+            <button type="button" onClick={onCancel}>
+              Ja, verwerfen
+            </button>
+          </div>
+        </div>
+      )}
+
+      <details className="card details-card" open={context.edit ? true : undefined}>
+        <summary>Details und Korrekturen</summary>
+        <div className="stack" style={{ marginTop: 12 }}>
+          <h3>Zutaten</h3>
+          {editing ? (
+            <textarea
+              rows={6}
+              value={input.ingredients_text ?? ''}
+              onChange={(e) => {
+                set('ingredients_text', e.target.value || null)
+                setEdited(true)
+              }}
+              aria-label="Zutaten"
+            />
+          ) : (
+            <IngredientsSection text={input.ingredients_text} info={ingredients} edited={edited} reconciliation={check.reconciliation} />
+          )}
+          <div className="row">
+            <button type="button" onClick={() => setEditing(!editing)}>
+              {editing ? (
+                'Fertig'
               ) : (
                 <>
-                  <SearchIcon /> Hersteller-Website prüfen
+                  <PencilIcon /> Zutaten korrigieren
                 </>
               )}
             </button>
+            {ingredients.source !== 'hersteller' && (
+              <button type="button" onClick={checkManufacturer} disabled={looking || !canSearch}>
+                {looking ? (
+                  'Suche läuft …'
+                ) : (
+                  <>
+                    <SearchIcon /> Hersteller-Website prüfen
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+          {!canSearch && ingredients.source !== 'hersteller' && <p className="muted small">Für die Suche zuerst unten den Produktnamen eintragen.</p>}
+          {ingredients.message && ingredients.lookup !== 'found' && <p className="muted small">{ingredients.message}</p>}
+          <label className="checkbox">
+            <input type="checkbox" checked={input.certified_label} onChange={(e) => set('certified_label', e.target.checked)} />
+            <span>
+              <strong>Zertifizierungslogo auf der Packung</strong> (durchgestrichene Ähre mit Lizenznummer, z. B. „DE-020-012“)
+            </span>
+          </label>
+          {input.certified_label && (
+            <label>
+              Lizenznummer / Notiz zum Logo
+              <input value={input.certification_note ?? ''} onChange={(e) => set('certification_note', e.target.value || null)} />
+            </label>
           )}
-        </div>
-        {!canSearch && ingredients.source !== 'hersteller' && (
-          <p className="muted small">Für die Suche zuerst unten den Produktnamen eintragen.</p>
-        )}
-        {ingredients.message && ingredients.lookup !== 'found' && (
-          <p className="muted small">{ingredients.message}</p>
-        )}
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={input.certified_label}
-            onChange={(e) => set('certified_label', e.target.checked)}
-          />
-          <span>
-            <strong>Zertifizierungslogo auf der Packung</strong> (durchgestrichene Ähre mit Lizenznummer,
-            z. B. „DE-020-012“)
-          </span>
-        </label>
-        {input.certified_label && (
-          <label>
-            Lizenznummer / Notiz zum Logo
-            <input
-              value={input.certification_note ?? ''}
-              onChange={(e) => set('certification_note', e.target.value || null)}
-            />
-          </label>
-        )}
-      </div>
 
-      {!needsMorePhotos && photoCard}
-      <Notes notes={check.notes} />
-      {!context.edit && <CheckSteps check={check} />}
+          {!needsMorePhotos && photoCard}
+          <Notes notes={check.notes} />
+          {!context.edit && <CheckSteps check={check} />}
 
-      <div className="card stack">
-        <h3>Produkt bearbeiten</h3>
-        <div className="row">
+          <h3>Produkt bearbeiten</h3>
+          <div className="row">
+            <label>
+              Produkt
+              <input value={input.name ?? ''} onChange={(e) => set('name', e.target.value || null)} />
+            </label>
+            <label>
+              Hersteller / Marke
+              <input value={input.brand ?? ''} onChange={(e) => set('brand', e.target.value || null)} />
+            </label>
+          </div>
           <label>
-            Produkt
-            <input value={input.name ?? ''} onChange={(e) => set('name', e.target.value || null)} />
+            Barcode
+            <input inputMode="numeric" value={input.barcode ?? ''} onChange={(e) => set('barcode', e.target.value.replace(/\D/g, '') || null)} />
           </label>
-          <label>
-            Hersteller / Marke
-            <input value={input.brand ?? ''} onChange={(e) => set('brand', e.target.value || null)} />
-          </label>
+          <details>
+            <summary>Erkannten Text vom Foto anzeigen</summary>
+            <textarea rows={6} value={input.label_text ?? ''} onChange={(e) => set('label_text', e.target.value || null)} aria-label="Erkannter Text" />
+            <p className="muted small">Wird zusätzlich auf Gluten durchsucht, auch wenn er in der Zutatenliste oben nicht auftaucht.</p>
+          </details>
         </div>
-        <label>
-          Barcode
-          <input
-            inputMode="numeric"
-            value={input.barcode ?? ''}
-            onChange={(e) => set('barcode', e.target.value.replace(/\D/g, '') || null)}
-          />
-        </label>
-        <details>
-          <summary>Erkannten Text vom Foto anzeigen</summary>
-          <textarea
-            rows={6}
-            value={input.label_text ?? ''}
-            onChange={(e) => set('label_text', e.target.value || null)}
-            aria-label="Erkannter Text"
-          />
-          <p className="muted small">
-            Wird zusätzlich auf Gluten durchsucht, auch wenn er in der Zutatenliste oben nicht auftaucht.
-          </p>
-        </details>
-        <div className="row">
-          <button className="primary" onClick={save} disabled={saving}>
-            {saving ? 'Speichere …' : draft.existing ? 'Aktualisieren' : 'In Datenbank speichern'}
-          </button>
-          <button className="text-button" onClick={onCancel}>Abbrechen</button>
-        </div>
-        {error && <p className="error">{error}</p>}
-      </div>
+      </details>
     </div>
   )
 }
