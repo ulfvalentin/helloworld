@@ -5,7 +5,7 @@
 // - ANTHROPIC_API_KEY (Claude, kostenpflichtig) – nur, wenn kein Gemini-Schlüssel gesetzt ist
 // Ohne Schlüssel (503), bei Limits (429) oder Fehlern liest die App die Fotos wie bisher im Browser.
 import Anthropic from '@anthropic-ai/sdk'
-import { envMatching, json, verifyUser } from './_auth.js'
+import { envMatching, geminiKey, json, verifyUser } from './_auth.js'
 
 export interface LabelReading {
   product_name: string
@@ -222,10 +222,7 @@ async function readWithClaude(images: ImageInput[], apiKey: string): Promise<Out
   }
 }
 
-/** Gemini-Schlüssel: jede Variable mit „gemini“ im Namen (außer GEMINI_MODEL), oder GOOGLE_API_KEY. */
-export function geminiKey(env: Record<string, string | undefined> = process.env): string | undefined {
-  return envMatching(/^(?!.*model)(.*gemini.*|google_(ai_|genai_)?api_key)$/i, env)
-}
+export { geminiKey }
 
 export default {
   async fetch(request: Request): Promise<Response> {

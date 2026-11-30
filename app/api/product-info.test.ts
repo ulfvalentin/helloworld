@@ -9,6 +9,10 @@ import {
   isPrivateAddress,
   nameTokens,
   candidateSites,
+  classifyHit,
+  isForeignPage,
+  geminiSearch,
+  rankHits,
   extractImage,
   parsePage,
   pickBest,
@@ -218,5 +222,60 @@ describe('candidateSites', () => {
   })
   it('höchstens zehn Adressen', () => {
     expect(candidateSites({ name: 'Alpha Beta Gamma', brand: 'Delta Epsilon', urls: [] }).length).toBeLessThanOrEqual(10)
+  })
+})
+
+describe('Suchtreffer nach Rangfolge', () => {
+  const q = { name: 'Tic Tac Spearmint', brand: 'Ferrero', urls: ['https://www.ferrero.de'] }
+  it('ordnet Marke, Verpackung, Händler und Supermarkt ein', () => {
+    expect(classifyHit('https://www.tictac.com/de/produkte/spearmint', q)).toBe('marke')
+    expect(classifyHit('https://www.ferrero.de/tic-tac', q)).toBe('marke')
+    expect(classifyHit('https://shop.rewe.de/p/tic-tac/123', q)).toBe('supermarkt')
+    expect(classifyHit('https://www.mega-einkaufsparadies.de/tic-tac', q)).toBe('haendler')
+    expect(classifyHit('https://www.facebook.com/tictac', q)).toBeNull()
+    expect(classifyHit('https://www.amazon.de/dp/1', q)).toBeNull()
+  })
+  it('Verpackungsadresse ohne Marke im Namen: nach der Markenseite, vor Händlern', () => {
+    const k = { name: 'Wan Kwai Ketjap Manis', brand: '', urls: ['https://www.importhaus-wilms.de'] }
+    const ranked = rankHits(['https://www.rewe.de/x', 'https://shop.example.de/ketjap', 'https://www.importhaus-wilms.de/produkte', 'https://wankwai.de/products/ketjap-manis-sauce'], k)
+    expect(ranked.map((h) => h.kind)).toEqual(['marke', 'verpackung', 'haendler', 'supermarkt'])
+  })
+})
+
+describe('geminiSearch', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  it('nutzt Google-Suche über Gemini und löst die Umleitungsadressen auf', async () => {
+    const f = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('generateContent')) {
+        const body = JSON.parse(init!.body as string)
+        expect(body.tools).toEqual([{ google_search: {} }])
+        return Response.json({
+          candidates: [
+            {
+              content: { parts: [{ text: 'https://www.tictac.com/de/spearmint\nhttps://shop.rewe.de/p/tic-tac' }] },
+              groundingMetadata: { groundingChunks: [{ web: { uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc' } }] },
+            },
+          ],
+        })
+      }
+      return new Response(null, { status: 302, headers: { location: 'https://www.ferrero.de/tic-tac-spearmint' } })
+    })
+    vi.stubGlobal('fetch', f)
+    const ctx = { deadline: Date.now() + 20000, fetches: 0, checked: [] as string[] }
+    const urls = await geminiSearch('Ferrero Tic Tac Spearmint', ctx, 'key')
+    expect(urls).toEqual(['https://www.ferrero.de/tic-tac-spearmint', 'https://www.tictac.com/de/spearmint', 'https://shop.rewe.de/p/tic-tac'])
+  })
+  it('ohne Schlüssel: keine Suche', async () => {
+    expect(await geminiSearch('x', { deadline: Date.now() + 1000, fetches: 0, checked: [] }, undefined)).toEqual([])
+  })
+})
+
+describe('isForeignPage', () => {
+  it('erkennt Seiten anderer Länder an Adresse oder Sprache', () => {
+    expect(isForeignPage({ url: 'https://www.tictac.com/in/en/spearmint/' })).toBe(true)
+    expect(isForeignPage({ url: 'https://www.tictac.com/de/de/product/spearmint/' })).toBe(false)
+    expect(isForeignPage({ url: 'https://wankwai.de/products/ketjap', lang: 'de-DE' })).toBe(false)
+    expect(isForeignPage({ url: 'https://brand.com/products/x', lang: 'en' })).toBe(true)
+    expect(isForeignPage({ url: 'https://brand.de/produkte/x' })).toBe(false)
   })
 })

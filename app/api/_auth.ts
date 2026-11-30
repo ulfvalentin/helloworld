@@ -28,3 +28,8 @@ export function envMatching(pattern: RegExp, env: Record<string, string | undefi
   const key = Object.keys(env).find((k) => pattern.test(k) && env[k]?.trim())
   return key ? env[key]!.trim() : undefined
 }
+
+/** Gemini-Schlüssel: jede Variable mit „gemini“ im Namen (außer GEMINI_MODEL …), oder GOOGLE_API_KEY. */
+export function geminiKey(env: Record<string, string | undefined> = process.env): string | undefined {
+  return envMatching(/^(?!.*model)(.*gemini.*|google_(ai_|genai_)?api_key)$/i, env)
+}
