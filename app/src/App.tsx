@@ -9,6 +9,7 @@ import { DatabaseIcon, HouseIcon, MailIcon, ScanLineIcon } from './components/ic
 import { ProductList } from './components/ProductList'
 import { CheckWizard } from './features/check-wizard/CheckWizard'
 import { EmailImport } from './features/email-import'
+import { countNewInbox } from './features/email-import/inbox'
 import { FeedbackPage } from './features/feedback'
 import { ScanPage } from './features/scan-page'
 import { repository } from './lib/repository'
@@ -21,7 +22,7 @@ import type { Draft, Product } from './types'
 type View =
   | { kind: 'home' }
   | { kind: 'scan' }
-  | { kind: 'draft'; draft: Draft; id: number }
+  | { kind: 'draft'; draft: Draft; id: number; job?: number }
   | { kind: 'list' }
   | { kind: 'email' }
   | { kind: 'feedback'; from: string }
@@ -35,22 +36,41 @@ export default function App() {
   // Ergebnis nur anzeigen, wenn man noch beim Prüfen ist; sonst wartet es am Reiter „Prüfen“ (kein ungefragter Sprung)
   const viewRef = useRef(view)
   viewRef.current = view
-  const [pending, setPending] = useState<Draft | null>(null)
-  const scan = useScanFlow((draft) => {
-    if (viewRef.current.kind === 'scan') setView({ kind: 'draft', draft, id: ++draftId.current })
-    else setPending(draft)
+  const scan = useScanFlow((draft, job) => {
+    const k = viewRef.current.kind
+    if (k !== 'scan' && k !== 'draft') return false
+    setView({ kind: 'draft', draft, id: ++draftId.current, job })
+    return true
   })
+  /** fertige Prüfungen, die noch niemand angesehen hat (Punkt am Reiter „Prüfen“) */
+  const readyCount = scan.jobs.filter((j) => j.draft && !j.seen).length
+  // Ungespeicherte Ergebnisse oder laufende Suchen: vor dem Schließen/Neuladen warnen
+  const unsaved = scan.jobs.length > 0
+  useEffect(() => {
+    if (!unsaved) return
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsaved])
+
+  function openJob(id: number) {
+    const job = scan.jobs.find((j) => j.id === id)
+    if (!job?.draft) return
+    scan.markSeen(id)
+    setView({ kind: 'draft', draft: job.draft, id: ++draftId.current, job: id })
+  }
   const [wizardKey, setWizardKey] = useState(0)
   /** Zuletzt mit „Speichern – nächstes Produkt“ gespeichert: Schritt 1 bestätigt es sichtbar */
   const [lastSaved, setLastSaved] = useState<Product | null>(null)
   const [confirmRestart, setConfirmRestart] = useState(false)
+  /** neue, ungeöffnete Mails im Posteingang (grüner Punkt auf Start-Kachel und Reiter) */
+  const [newMails, setNewMails] = useState(0)
+  const refreshMails = () => void countNewInbox().then(setNewMails)
 
   function openScan() {
-    if (pending) {
-      setView({ kind: 'draft', draft: pending, id: ++draftId.current })
-      setPending(null)
-      return
-    }
     // Erneuter Tipp auf „Prüfen“ während einer Prüfung: neu anfangen, aber nur nach Rückfrage
     if (view.kind === 'scan' && (scan.files.length > 0 || scan.barcode)) {
       setConfirmRestart(true)
@@ -72,6 +92,14 @@ export default function App() {
   }, [])
 
   const needsLogin = supabase && session === null
+  // Beim Start, bei jedem Wechsel zur Startseite und jede Minute nachsehen
+  useEffect(() => {
+    if (supabase && !session) return
+    refreshMails()
+    const t = setInterval(refreshMails, 60000)
+    return () => clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, view.kind === 'home'])
   const tab = view.kind === 'feedback' ? null : view.kind === 'home' ? 'home' : view.kind === 'list' || view.kind === 'product' ? 'list' : view.kind === 'email' ? 'email' : 'scan'
 
   return (
@@ -107,37 +135,45 @@ export default function App() {
         ) : needsLogin ? (
           <Login />
         ) : view.kind === 'home' ? (
-          <Home onOpen={(kind) => (kind === 'scan' ? openScan() : setView({ kind }))} />
+          <Home newMails={newMails} readyChecks={readyCount} onOpen={(kind) => (kind === 'scan' ? openScan() : setView({ kind }))} />
         ) : view.kind === 'scan' ? (
           <CheckWizard
             key={wizardKey}
             scan={scan}
             saved={lastSaved}
             onDismissSaved={() => setLastSaved(null)}
+            onOpenJob={openJob}
             onOpenProduct={(product) => setView({ kind: 'product', product, from: 'scan' })}
           />
         ) : view.kind === 'draft' ? (
           <ScanPage
             key={view.id}
             draft={view.draft}
-            onAddPhotos={(files, carry) => scan.addPhotos(files, carry)}
+            onAddPhotos={(files, carry) => scan.addPhotos(view.job ?? null, files, carry)}
             steps={scan.steps}
             checkError={scan.error}
-            onSaved={(product) => setView({ kind: 'product', product })}
+            onSaved={(product) => {
+              if (view.job) scan.remove(view.job)
+              setView({ kind: 'product', product })
+            }}
             onSavedNext={
               view.draft.context.edit
                 ? undefined
                 : (product) => {
+                    if (view.job) scan.remove(view.job)
                     setLastSaved(product)
                     setView({ kind: 'scan' })
                   }
             }
-            onCancel={() => setView(view.draft.context.edit && view.draft.existing ? { kind: 'product', product: view.draft.existing } : { kind: 'home' })}
+            onCancel={() => {
+              if (view.job) scan.remove(view.job)
+              setView(view.draft.context.edit && view.draft.existing ? { kind: 'product', product: view.draft.existing } : { kind: scan.jobs.length > 1 ? 'scan' : 'home' })
+            }}
           />
         ) : view.kind === 'feedback' ? (
           <FeedbackPage email={session?.user.email ?? null} page={view.from} onDone={() => setView({ kind: 'home' })} />
         ) : view.kind === 'email' ? (
-          <EmailImport userEmail={session?.user.email ?? null} onSaved={(product, notice) => setView({ kind: 'product', product, notice })} />
+          <EmailImport onInboxChange={refreshMails} userEmail={session?.user.email ?? null} onSaved={(product, notice) => setView({ kind: 'product', product, notice })} />
         ) : view.kind === 'list' ? (
           <ProductList onOpen={(product) => setView({ kind: 'product', product })} />
         ) : (
@@ -190,8 +226,8 @@ export default function App() {
             onClick={openScan}
           >
             <ScanLineIcon size={24} />
-            {pending ? 'Ergebnis da' : scan.busy ? 'Prüfe …' : 'Prüfen'}
-            {pending && <span className="nav-dot" aria-label="Ergebnis fertig" />}
+            Prüfen
+            {readyCount > 0 && <span className="nav-dot" aria-label="Ergebnis fertig" />}
           </button>
           <button
             className={tab === 'list' ? 'active' : ''}
@@ -206,6 +242,7 @@ export default function App() {
             onClick={() => setView({ kind: 'email' })}
           >
             <MailIcon size={24} /> E-Mail
+            {newMails > 0 && <span className="nav-dot green" aria-label={`${newMails} neue Mails`} />}
           </button>
         </nav>
       )}
