@@ -5,94 +5,128 @@ import { lookupManufacturer } from '../../lib/manufacturer'
 import { repository } from '../../lib/repository'
 import { EMPTY_INPUT } from '../../lib/runCheck'
 import type { Product } from '../../types'
+import { analyzeEmail, type EmailAnalysis, type MailProduct } from './analyzeEmail'
 import { completeFromManufacturer } from './completeProduct'
-import { type ParsedEmail, parseEmail } from './parseEmail'
+import { authWarning, INBOUND_ADDRESS, type InboxMail, inboxRaw, listInbox, markInbox } from './inbox'
 
 const words = (s: string | null) => (s ?? '').toLowerCase().split(/[^a-zäöüß0-9]+/).filter((w) => w.length >= 3)
 
-/** Vorhandene Produkte, die zur Mail passen: per Barcode, sonst per Namensähnlichkeit. */
-async function findCandidates(mail: ParsedEmail): Promise<Product[]> {
+/** Vorhandene Produkte, die zum Produkt aus der Mail passen: per Barcode, sonst per Namensähnlichkeit. */
+async function findCandidates(p: Pick<MailProduct, 'name' | 'brand' | 'barcode'>): Promise<Product[]> {
   const found = new Map<string, Product>()
-  if (mail.barcode) {
-    const p = await repository.getByBarcode(mail.barcode)
-    if (p) found.set(p.id, p)
+  if (p.barcode) {
+    const hit = await repository.getByBarcode(p.barcode)
+    if (hit) found.set(hit.id, hit)
   }
-  const wanted = words(mail.product)
+  const wanted = words(p.name)
   for (const w of wanted.slice(0, 2)) {
-    for (const p of await repository.listProducts(w)) found.set(p.id, p)
+    for (const hit of await repository.listProducts(w)) found.set(hit.id, hit)
   }
-  const score = (p: Product) => {
-    const have = new Set(words(`${p.name} ${p.brand}`))
+  const score = (x: Product) => {
+    const have = new Set(words(`${x.name} ${x.brand}`))
     return wanted.filter((w) => have.has(w)).length / Math.max(wanted.length, 1)
   }
   return [...found.values()]
-    .filter((p) => p.barcode === mail.barcode || score(p) >= 0.5)
+    .filter((x) => (p.barcode && x.barcode === p.barcode) || score(x) >= 0.5)
     .sort((a, b) => score(b) - score(a))
     .slice(0, 5)
 }
 
 const today = () => new Date().toISOString().slice(0, 10)
+const formatDate = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
+
+/** Ein Produkt in der Prüfung: Vorschlag aus der Mail plus Auswahl, wohin es in der Datenbank gehört. */
+interface Row {
+  key: number
+  include: boolean
+  name: string
+  brand: string
+  barcode: string
+  positive: boolean
+  unclear: boolean
+  quote: string | null
+  candidates: Product[]
+  /** id eines vorhandenen Produkts oder „new“ */
+  target: string
+}
+
+let rowKey = 0
+const toRow = (p: MailProduct, candidates: Product[] = []): Row => ({
+  key: ++rowKey,
+  include: true,
+  name: p.name,
+  brand: p.brand,
+  barcode: p.barcode,
+  positive: p.verdict === 'yes',
+  unclear: p.verdict === 'unclear',
+  quote: p.quote,
+  candidates,
+  target: candidates[0]?.id ?? 'new',
+})
 
 /**
- * E-Mail eines Herstellers einfügen oder hochladen. Produkt, Hersteller, Datum und Aussage werden erkannt;
- * nach der Kontrolle landet das Produkt mit der Bestätigung in der Datenbank (siehe FEATURE.md).
+ * E-Mails von Herstellern oder Händlern: weitergeleitete Mails aus dem Posteingang oder eingefügter Text / .eml.
+ * Die KI erkennt alle Produkte mit ihrer Aussage zu Gluten; nach der Kontrolle landen sie mit der Bestätigung in
+ * der Datenbank (siehe FEATURE.md).
  */
 export function EmailImport({ onSaved }: { onSaved: (p: Product, notice?: string) => void }) {
   const [raw, setRaw] = useState('')
-  const [parsed, setParsed] = useState<ParsedEmail | null>(null)
-  const [candidates, setCandidates] = useState<Product[]>([])
-  const [target, setTarget] = useState<string>('new') // id eines vorhandenen Produkts oder „new“
-  const [product, setProduct] = useState('')
-  const [brand, setBrand] = useState('')
-  const [barcode, setBarcode] = useState('')
+  const [inbox, setInbox] = useState<{ ready: boolean; mails: InboxMail[] } | null>(null)
+  const [fromInbox, setFromInbox] = useState<InboxMail | null>(null)
+  const [analysis, setAnalysis] = useState<EmailAnalysis | null>(null)
+  const [rows, setRows] = useState<Row[]>([])
   const [date, setDate] = useState(today())
-  const [positive, setPositive] = useState(true)
-  const [note, setNote] = useState('')
+  const [mailNote, setMailNote] = useState('')
   const [contactName, setContactName] = useState('')
   const [contactEmail, setContactEmail] = useState('')
   const [contact, setContact] = useState('')
+  const [reading, setReading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [stage, setStage] = useState<'save' | 'lookup'>('save')
+  const [saved, setSaved] = useState<{ product: Product; notice?: string }[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
   // Das Ergebnis steht unter den Eingabefeldern – auf dem Handy außerhalb des Bildschirms, deshalb hinscrollen
   const result = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (parsed) result.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
-  }, [parsed])
-  const [error, setError] = useState<string | null>(null)
+    if (analysis || saved) result.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+  }, [analysis, saved])
 
-  async function read(text: string) {
+  useEffect(() => {
+    let live = true
+    listInbox()
+      .then((r) => live && setInbox(r))
+      .catch(() => live && setInbox({ ready: false, mails: [] }))
+    return () => {
+      live = false
+    }
+  }, [])
+
+  async function read(text: string, mail: InboxMail | null = null) {
     setError(null)
+    setSaved(null)
     if (!text.trim()) return
-    let mail: ParsedEmail
+    setReading(true)
+    setFromInbox(mail)
+    let a: EmailAnalysis
     try {
-      mail = parseEmail(text)
+      a = await analyzeEmail(text)
     } catch {
-      setParsed(null)
+      setAnalysis(null)
+      setReading(false)
       setError('Die E-Mail konnte nicht gelesen werden. Bitte nur den Text der Antwort einfügen.')
       return
     }
-    setParsed(mail)
-    setProduct(mail.product ?? '')
-    setBrand(mail.manufacturer ?? '')
-    setBarcode(mail.barcode ?? '')
-    setDate(mail.date ?? today())
-    setPositive(mail.verdict !== 'no')
-    setNote(
-      [mail.quote && `„${mail.quote}“`, `E-Mail${mail.subject ? ` „${mail.subject}“` : ''}${mail.fromName ?? mail.contactName ? ` von ${mail.fromName ?? mail.contactName}` : ''}`]
-        .filter(Boolean)
-        .join(' – '),
-    )
-    setContactName(mail.contactName ?? mail.fromName ?? '')
-    setContactEmail(mail.contactEmail ?? mail.fromEmail ?? '')
-    setContact([mail.contactRole, mail.phone && `Tel. ${mail.phone}`, mail.website].filter(Boolean).join(' · '))
-    try {
-      const list = await findCandidates(mail)
-      setCandidates(list)
-      setTarget(list[0]?.id ?? 'new')
-    } catch {
-      setCandidates([])
-      setTarget('new')
-    }
+    const products = a.products.length ? a.products : [{ name: '', brand: a.manufacturer, barcode: '', verdict: 'unclear' as const, quote: null }]
+    const withCandidates = await Promise.all(products.map(async (p) => toRow(p, await findCandidates(p).catch(() => []))))
+    const p = a.parsed
+    setAnalysis(a)
+    setRows(withCandidates)
+    setDate(a.date ?? today())
+    setMailNote(`E-Mail${p.subject ? ` „${p.subject}“` : ''}${p.fromName ?? a.contactName ? ` von ${p.fromName ?? a.contactName}` : ''}`)
+    setContactName(a.contactName)
+    setContactEmail(a.contactEmail)
+    setContact(a.contactExtra)
+    setReading(false)
   }
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -104,34 +138,80 @@ export function EmailImport({ onSaved }: { onSaved: (p: Product, notice?: string
     await read(text)
   }
 
+  function openMail(mail: InboxMail) {
+    const text = inboxRaw(mail)
+    setRaw(mail.body)
+    void read(text, mail)
+  }
+
+  async function discard(mail: InboxMail) {
+    setError(null)
+    try {
+      await markInbox(mail.id, 'verworfen')
+      setInbox((i) => i && { ...i, mails: i.mails.filter((m) => m.id !== mail.id) })
+      if (fromInbox?.id === mail.id) {
+        setAnalysis(null)
+        setFromInbox(null)
+        setRaw('')
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+  const chosen = rows.filter((r) => r.include)
+  const canSave = chosen.length > 0 && chosen.every((r) => r.target !== 'new' || r.name.trim())
+
   async function save() {
     setBusy(true)
     setStage('save')
     setError(null)
     try {
-      let id = target === 'new' ? null : target
-      if (!id) {
-        const created = await repository.saveProduct({
-          ...EMPTY_INPUT,
-          name: product.trim() || null,
-          brand: brand.trim() || null,
-          barcode: barcode.trim() || null,
+      const ids: { id: string; confirmations: Product['confirmations'] }[] = []
+      for (const r of chosen) {
+        let id = r.target === 'new' ? null : r.target
+        if (!id) {
+          const created = await repository.saveProduct({
+            ...EMPTY_INPUT,
+            name: r.name.trim() || null,
+            brand: r.brand.trim() || null,
+            barcode: r.barcode.trim() || null,
+          })
+          id = created.id
+        }
+        const done = await repository.addConfirmation(id, {
+          confirmed_at: date,
+          confirms_gluten_free: r.positive,
+          contact_name: contactName.trim() || null,
+          contact_email: contactEmail.trim() || null,
+          contact: contact.trim() || null,
+          note: [r.quote && `„${r.quote}“`, mailNote].filter(Boolean).join(' – ') || null,
         })
-        id = created.id
+        ids.push({ id, confirmations: done.confirmations })
       }
-      const saved = await repository.addConfirmation(id, {
-        confirmed_at: date,
-        confirms_gluten_free: positive,
-        contact_name: contactName.trim() || null,
-        contact_email: contactEmail.trim() || null,
-        contact: contact.trim() || null,
-        note: note || null,
-      })
+      if (fromInbox) {
+        await markInbox(fromInbox.id, 'erledigt').catch(() => undefined)
+        setInbox((i) => i && { ...i, mails: i.mails.filter((m) => m.id !== fromInbox.id) })
+      }
       // Immer auch die Herstellerseite befragen: Zutaten und Produktfoto ergänzen, was dem Eintrag fehlt
       setStage('lookup')
-      const site = parsed?.website ? [`https://${parsed.website.replace(/^https?:\/\//, '')}`] : []
-      const done = await completeFromManufacturer({ repository, lookupManufacturer }, id, site).catch(() => null)
-      onSaved(done?.product ? { ...done.product, confirmations: saved.confirmations } : saved, done?.notice)
+      const site = analysis?.website ? [`https://${analysis.website.replace(/^https?:\/\//, '')}`] : []
+      const results = await Promise.all(
+        ids.map(async ({ id, confirmations }) => {
+          const done = await completeFromManufacturer({ repository, lookupManufacturer }, id, site).catch(() => null)
+          const product = done?.product ?? (await repository.getById(id))
+          return product ? { product: { ...product, confirmations }, notice: done?.notice } : null
+        }),
+      )
+      const list = results.filter((r): r is { product: Product; notice: string | undefined } => r !== null)
+      if (list.length === 1) onSaved(list[0].product, list[0].notice)
+      else {
+        setSaved(list)
+        setAnalysis(null)
+        setFromInbox(null)
+        setRaw('')
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -139,16 +219,50 @@ export function EmailImport({ onSaved }: { onSaved: (p: Product, notice?: string
     }
   }
 
-  const unclear = parsed?.verdict === 'unclear'
+  const warning = fromInbox ? authWarning(fromInbox.authentication ?? {}) : null
   return (
     <div className="page stack" data-page="email-import">
       <div className="stack">
         <h1>E-Mail vom Hersteller</h1>
-        <p className="muted">Füge die Antwort ein oder lade eine .eml-Datei hoch – danach prüfst du das Erkannte.</p>
+        {inbox?.ready ? (
+          <p className="muted">
+            Leite Antworten von Herstellern oder Händlern an <strong>{INBOUND_ADDRESS}</strong> weiter – von der Adresse, mit der du
+            hier angemeldet bist. Sie erscheinen dann hier zur Prüfung.
+          </p>
+        ) : (
+          <p className="muted">Füge die Antwort ein oder lade eine .eml-Datei hoch – danach prüfst du das Erkannte.</p>
+        )}
+      </div>
+
+      {inbox?.ready && inbox.mails.length > 0 && (
+        <div className="card stack" data-section="inbox">
+          <h3>Posteingang ({inbox.mails.length})</h3>
+          {inbox.mails.map((m) => (
+            <div key={m.id} className="stack" style={{ gap: 6 }}>
+              <strong>{m.subject || '(ohne Betreff)'}</strong>
+              <span className="muted small">
+                {formatDate(m.received_at)} · weitergeleitet von {m.forwarded_by_email}
+                {m.attachments?.length ? ` · ${m.attachments.length} Anhang${m.attachments.length > 1 ? 'e' : ''}` : ''}
+              </span>
+              <div className="photo-buttons">
+                <button className="photo-button" type="button" onClick={() => openMail(m)} disabled={reading || busy}>
+                  <MailIcon /> Prüfen
+                </button>
+                <button className="photo-button secondary" type="button" onClick={() => discard(m)} disabled={reading || busy}>
+                  Verwerfen
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="stack">
+        {inbox?.ready && <p className="muted small">Oder Text einfügen bzw. .eml-Datei hochladen:</p>}
         <textarea rows={8} value={raw} onChange={(e) => setRaw(e.target.value)} placeholder="E-Mail-Text einfügen …" aria-label="E-Mail-Text" />
         <div className="photo-buttons">
-          <button className={parsed ? 'photo-button secondary' : 'photo-button'} type="button" onClick={() => read(raw)} disabled={!raw.trim()}>
-            <MailIcon /> E-Mail auslesen
+          <button className={analysis ? 'photo-button secondary' : 'photo-button'} type="button" onClick={() => read(raw)} disabled={!raw.trim() || reading}>
+            <MailIcon /> {reading ? 'Lese E-Mail …' : 'E-Mail auslesen'}
           </button>
           <label className="photo-button secondary">
             <ImageUpIcon /> Datei hochladen
@@ -157,64 +271,117 @@ export function EmailImport({ onSaved }: { onSaved: (p: Product, notice?: string
         </div>
       </div>
 
-      {!parsed && error && (
+      {!analysis && error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
 
-      {parsed && (
+      {saved && (
         <div className="card stack" ref={result}>
-          <h3>Erkannt</h3>
-          {unclear && (
-            <p className="notice-box warn">
-              In der Mail steht keine eindeutige Aussage zu Gluten. Bitte das Ergebnis selbst wählen.
+          <h3>{saved.length} Produkte gespeichert</h3>
+          {saved.map(({ product, notice }) => (
+            <div key={product.id} className="stack" style={{ gap: 4 }}>
+              <button type="button" className="secondary" onClick={() => onSaved(product, notice)}>
+                {product.name ?? 'Unbenannt'}
+                {product.brand ? ` (${product.brand})` : ''}
+              </button>
+              {notice && <span className="muted small">{notice}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {analysis && (
+        <div className="card stack" ref={result}>
+          <h3>Erkannt{rows.length > 1 ? `: ${rows.length} Produkte` : ''}</h3>
+          {fromInbox && (
+            <p className="muted small">
+              Weitergeleitet von {fromInbox.forwarded_by_email} am {formatDate(fromInbox.received_at)}
+              {fromInbox.attachments?.length
+                ? ` · Anhänge (noch nicht ausgewertet): ${fromInbox.attachments.map((a) => a.filename ?? 'ohne Namen').join(', ')}`
+                : ''}
             </p>
           )}
-          <label>
-            Produkt
-            <input value={product} onChange={(e) => setProduct(e.target.value)} />
-          </label>
-          <div className="row">
-            <label>
-              Hersteller
-              <input value={brand} onChange={(e) => setBrand(e.target.value)} />
-            </label>
-            <label>
-              Barcode
-              <input inputMode="numeric" value={barcode} onChange={(e) => setBarcode(e.target.value.replace(/\D/g, ''))} />
-            </label>
-          </div>
-          <label>
-            In der Datenbank
-            <select value={target} onChange={(e) => setTarget(e.target.value)}>
-              {candidates.map((p) => (
-                <option key={p.id} value={p.id}>
-                  Zu vorhandenem Produkt: {p.name ?? 'Unbenannt'}{p.brand ? ` (${p.brand})` : ''}
-                </option>
-              ))}
-              <option value="new">Neues Produkt anlegen</option>
-            </select>
-          </label>
-          {candidates.find((p) => p.id === target) && (
-            <p className="small">
-              Bisher: <StatusBadge status={candidates.find((p) => p.id === target)!.status} />
+          {warning && <p className="notice-box warn">{warning}</p>}
+          {analysis.source === 'regeln' && (
+            <p className="muted small">
+              Ohne KI ausgewertet{analysis.aiError ? ` (${analysis.aiError})` : ''} – es wird nur ein Produkt erkannt. Weitere bitte unten hinzufügen.
             </p>
           )}
-          <div className="row">
-            <label>
-              Datum der Antwort
-              <input type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
-            </label>
-            <label>
-              Ergebnis
-              <select value={positive ? 'yes' : 'no'} onChange={(e) => setPositive(e.target.value === 'yes')}>
-                <option value="yes">Glutenfrei bestätigt</option>
-                <option value="no">Nicht bestätigt / Spuren möglich</option>
-              </select>
-            </label>
-          </div>
-          {!parsed.date && <p className="muted small">Kein Datum in der Mail gefunden – heutiges Datum eingesetzt.</p>}
+
+          {rows.map((r, i) => (
+            <div key={r.key} className="stack" data-product-row style={{ borderTop: i ? '1px solid var(--ws-border)' : undefined, paddingTop: i ? 12 : 0 }}>
+              {rows.length > 1 && (
+                <label className="checkbox">
+                  <input type="checkbox" checked={r.include} onChange={(e) => update(r.key, { include: e.target.checked })} />
+                  <strong>Produkt {i + 1} übernehmen</strong>
+                </label>
+              )}
+              {r.include && (
+                <>
+                  {r.unclear && (
+                    <p className="notice-box warn">Zu diesem Produkt steht keine eindeutige Aussage zu Gluten in der Mail. Bitte das Ergebnis selbst wählen.</p>
+                  )}
+                  {r.quote && <p className="notice-box">„{r.quote}“</p>}
+                  <label>
+                    Produkt
+                    <input value={r.name} onChange={(e) => update(r.key, { name: e.target.value })} />
+                  </label>
+                  <div className="row">
+                    <label>
+                      Marke / Hersteller
+                      <input value={r.brand} onChange={(e) => update(r.key, { brand: e.target.value })} />
+                    </label>
+                    <label>
+                      Barcode
+                      <input inputMode="numeric" value={r.barcode} onChange={(e) => update(r.key, { barcode: e.target.value.replace(/\D/g, '') })} />
+                    </label>
+                  </div>
+                  <div className="row">
+                    <label>
+                      Ergebnis
+                      <select value={r.positive ? 'yes' : 'no'} onChange={(e) => update(r.key, { positive: e.target.value === 'yes', unclear: false })}>
+                        <option value="yes">Glutenfrei bestätigt</option>
+                        <option value="no">Nicht bestätigt / Spuren möglich</option>
+                      </select>
+                    </label>
+                    <label>
+                      In der Datenbank
+                      <select value={r.target} onChange={(e) => update(r.key, { target: e.target.value })}>
+                        {r.candidates.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            Zu: {p.name ?? 'Unbenannt'}
+                            {p.brand ? ` (${p.brand})` : ''}
+                          </option>
+                        ))}
+                        <option value="new">Neues Produkt anlegen</option>
+                      </select>
+                    </label>
+                  </div>
+                  {r.candidates.find((p) => p.id === r.target) && (
+                    <p className="small">
+                      Bisher: <StatusBadge status={r.candidates.find((p) => p.id === r.target)!.status} />
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          ))}
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setRows((rs) => [...rs, toRow({ name: '', brand: analysis.manufacturer, barcode: '', verdict: 'yes', quote: null })])}
+          >
+            Weiteres Produkt hinzufügen
+          </button>
+
+          <h3>Für alle Produkte</h3>
+          <label>
+            Datum der Antwort
+            <input type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
+          </label>
+          {!analysis.date && <p className="muted small">Kein Datum in der Mail gefunden – heutiges Datum eingesetzt.</p>}
           <label>
             Ansprechpartner
             <input value={contactName} onChange={(e) => setContactName(e.target.value)} autoComplete="off" />
@@ -228,11 +395,18 @@ export function EmailImport({ onSaved }: { onSaved: (p: Product, notice?: string
             <input value={contact} onChange={(e) => setContact(e.target.value)} autoComplete="off" />
           </label>
           <label>
-            Notiz / Wortlaut der Antwort
-            <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+            Notiz
+            <textarea rows={2} value={mailNote} onChange={(e) => setMailNote(e.target.value)} />
           </label>
-          <button className="primary" onClick={save} disabled={busy || (target === 'new' && !product.trim())}>
-            <CheckIcon /> {busy ? (stage === 'lookup' ? 'Suche Zutaten und Foto beim Hersteller …' : 'Speichere …') : 'Mit Bestätigung speichern'}
+          <button className="primary" onClick={save} disabled={busy || !canSave}>
+            <CheckIcon />{' '}
+            {busy
+              ? stage === 'lookup'
+                ? 'Suche Zutaten und Foto beim Hersteller …'
+                : 'Speichere …'
+              : chosen.length > 1
+                ? `${chosen.length} Produkte mit Bestätigung speichern`
+                : 'Mit Bestätigung speichern'}
           </button>
           {error && <p className="error">{error}</p>}
         </div>

@@ -10,6 +10,12 @@
     },
     "api/read-label.ts": {
       "maxDuration": 60
+    },
+    "api/read-email.ts": {
+      "maxDuration": 60
+    },
+    "api/inbound-email.ts": {
+      "maxDuration": 30
     }
   },
   "redirects": [

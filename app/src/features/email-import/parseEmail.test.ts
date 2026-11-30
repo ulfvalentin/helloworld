@@ -21,6 +21,14 @@ Am 10.10.2026 schrieb Ulf:
 `
 
 describe('parseEmail', () => {
+  it('liest eingefügten Text, der direkt mit deutschen Kopfzeilen beginnt', () => {
+    const r = parseEmail(FORWARD.slice(FORWARD.indexOf('Von:')))
+    expect(r.fromEmail).toBe('service@kattus.de')
+    expect(r.subject).toBe('Anfrage zu Kattus Bio Haferflocken')
+    expect(r.date).toBe('2026-10-12')
+    expect(r.product).toBe('Kattus Bio Haferflocken')
+  })
+
   it('liest eine Weiterleitung: Hersteller, Produkt, Datum, Aussage', () => {
     const r = parseEmail(FORWARD)
     expect(r.manufacturer).toBe('Theodor Kattus GmbH')

@@ -6,6 +6,7 @@
 // Ohne Schlüssel (503), bei Limits (429) oder Fehlern liest die App die Fotos wie bisher im Browser.
 import Anthropic from '@anthropic-ai/sdk'
 import { envMatching, geminiKey, json, verifyUser } from './_auth.js'
+import { GEMINI_MODELS, geminiJson } from './_gemini.js'
 
 export interface LabelReading {
   product_name: string
@@ -86,89 +87,15 @@ interface ImageInput {
 type Outcome = { status: number; body: Record<string, unknown> }
 const PROMPT = 'Lies Produkt, Marke, Hersteller, Barcode-Ziffern, Zutatenliste und Spurenhinweis von diesen Fotos.'
 
-/** JSON-Schema → Gemini-Schema (Typen in Großbuchstaben, ohne additionalProperties). */
-function geminiSchema(schema: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = { type: String(schema.type).toUpperCase() }
-  if (schema.description) out.description = schema.description
-  if (schema.properties)
-    out.properties = Object.fromEntries(
-      Object.entries(schema.properties as Record<string, Record<string, unknown>>).map(([k, v]) => [k, geminiSchema(v)]),
-    )
-  if (schema.items) out.items = geminiSchema(schema.items as Record<string, unknown>)
-  if (schema.required) out.required = schema.required
-  return out
-}
-
-// Mehrere Modelle nacheinander: Jedes hat im kostenlosen Kontingent eigene Tageslimits, und Modellnamen ändern sich.
-const GEMINI_MODELS = () =>
-  [
-    ...new Set(
-      [process.env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter(
-        (m): m is string => Boolean(m),
-      ),
-    ),
-  ]
-
 async function readWithGemini(images: ImageInput[], apiKey: string): Promise<Outcome> {
-  const request = {
-    systemInstruction: { parts: [{ text: SYSTEM }] },
-    contents: [
-      {
-        role: 'user',
-        parts: [...images.map((i) => ({ inline_data: { mime_type: i.media_type, data: i.data } })), { text: PROMPT }],
-      },
-    ],
-    generationConfig: {
-      temperature: 0,
-      responseMimeType: 'application/json',
-      responseSchema: geminiSchema(SCHEMA as unknown as Record<string, unknown>),
-    },
-  }
-  let last: Outcome = { status: 503, body: { ok: false, error: 'Kein passendes Gemini-Modell gefunden (GEMINI_MODEL prüfen)' } }
-  for (const model of GEMINI_MODELS()) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(request),
-      signal: AbortSignal.timeout(45000),
-    }).catch((e: unknown) => {
-      console.error(`Gemini ${model}: keine Antwort`, e)
-      return null
-    })
-    if (!res) {
-      last = { status: 502, body: { ok: false, error: `Gemini (${model}) hat nicht rechtzeitig geantwortet` } }
-      continue
-    }
-    if (!res.ok) {
-      const detail = ((await res.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? ''
-      console.error(`Gemini ${model}: ${res.status} ${detail}`)
-      if (res.status === 401 || res.status === 403)
-        return { status: 503, body: { ok: false, error: `Gemini-Schlüssel abgelehnt (${res.status}: ${detail.slice(0, 120)})` } }
-      // 404 Modell unbekannt, 429 Kontingent erschöpft, 400/5xx: nächstes Modell versuchen
-      last = {
-        status: res.status === 429 ? 429 : 502,
-        body: { ok: false, error: `Gemini (${model}): ${res.status === 429 ? 'kostenloses Kontingent erschöpft' : `Fehler ${res.status}`}${detail ? ` – ${detail.slice(0, 120)}` : ''}` },
-      }
-      continue
-    }
-    const data = (await res.json().catch(() => null)) as {
-      candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[]
-    } | null
-    const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('')
-    let reading: unknown = null
-    try {
-      reading = text ? JSON.parse(text) : null
-    } catch {
-      reading = null
-    }
-    if (!isValidReading(reading)) {
-      console.error(`Gemini ${model}: unerwartete Antwort`, data?.candidates?.[0]?.finishReason, text?.slice(0, 300))
-      last = { status: 502, body: { ok: false, error: `Gemini (${model}): unerwartete Antwort (${data?.candidates?.[0]?.finishReason ?? 'leer'})` } }
-      continue
-    }
-    return { status: 200, body: { ok: true, reading, model } }
-  }
-  return last
+  const r = await geminiJson({
+    apiKey,
+    system: SYSTEM,
+    parts: [...images.map((i) => ({ inline_data: { mime_type: i.media_type, data: i.data } })), { text: PROMPT }],
+    schema: SCHEMA as unknown as Record<string, unknown>,
+    isValid: isValidReading,
+  })
+  return r.ok ? { status: 200, body: { ok: true, reading: r.value, model: r.model } } : { status: r.status, body: { ok: false, error: r.error } }
 }
 
 /** Diagnose ohne Fotos (GET): Welche Bild-KI ist eingerichtet, und welche Gemini-Modelle bietet der Schlüssel an? */

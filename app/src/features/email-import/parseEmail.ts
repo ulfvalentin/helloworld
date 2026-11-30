@@ -74,11 +74,14 @@ function stripHtml(html: string): string {
     .replace(/[ \t]+/g, ' ')
 }
 
+/** Deutsche Kopfzeilen (eingefügter Text aus Outlook o. Ä.) wie die englischen behandeln. */
+const HEADER_ALIAS: Record<string, string> = { von: 'from', betreff: 'subject', datum: 'date', gesendet: 'date', an: 'to' }
+
 function parseHeaders(block: string): Record<string, string> {
   const headers: Record<string, string> = {}
   for (const line of block.replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/)) {
     const m = line.match(/^([A-Za-z-]+):\s*(.*)$/)
-    if (m) headers[m[1].toLowerCase()] ??= decodeWords(m[2])
+    if (m) headers[HEADER_ALIAS[m[1].toLowerCase()] ?? m[1].toLowerCase()] ??= decodeWords(m[2])
   }
   return headers
 }
@@ -301,4 +304,15 @@ export function parseEmail(raw: string): ParsedEmail {
     verdict,
     quote,
   }
+}
+
+/** Lesbarer Text der ganzen Mail (Kopfzeilen und Inhalt, ohne Kodierung) für die KI-Auswertung. */
+export function readableEmail(raw: string): string {
+  const { headers, text } = readMessage(raw)
+  const head = [
+    headers.from && `Von: ${headers.from}`,
+    headers.date && `Datum: ${headers.date}`,
+    headers.subject && `Betreff: ${headers.subject}`,
+  ].filter(Boolean)
+  return (head.length ? `${head.join('\n')}\n\n` : '') + text.trim()
 }
