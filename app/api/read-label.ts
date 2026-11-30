@@ -202,7 +202,18 @@ async function diagnose(): Promise<Response> {
       search[model] = `${r.status}: ${msg.slice(0, 160)}`
     }
   }
-  return json({ provider: 'gemini', keyValid: true, tried: GEMINI_MODELS(), available, search })
+  // Zum Vergleich: dieselbe Frage ohne Websuche (zeigt, ob nur die Suche oder das ganze Kontingent erschöpft ist)
+  const plain: Record<string, string> = {}
+  for (const model of ['gemini-flash-latest', 'gemini-flash-lite-latest']) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': gemini },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Antworte nur mit OK.' }] }] }),
+      signal: AbortSignal.timeout(15000),
+    }).catch(() => null)
+    plain[model] = !r ? 'keine Antwort' : r.ok ? 'ok' : `${r.status}`
+  }
+  return json({ provider: 'gemini', keyValid: true, tried: GEMINI_MODELS(), available, search, plain })
 }
 
 async function readWithClaude(images: ImageInput[], apiKey: string): Promise<Outcome> {
