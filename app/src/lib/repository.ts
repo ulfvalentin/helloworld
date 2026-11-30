@@ -10,6 +10,8 @@ export interface Repository {
   /** Legt an oder aktualisiert (per `id` bzw. Barcode) und speichert die aktuelle Einstufung. */
   saveProduct(input: ProductInput, id?: string): Promise<Product>
   addConfirmation(productId: string, input: ConfirmationInput): Promise<Product>
+  /** Hinterlegt Domain und E-Mail des Herstellers/Händlers am Produkt (leere Werte überschreiben nichts). */
+  setContact(productId: string, contact: { contact_domain: string | null; contact_email: string | null }): Promise<void>
   recordScan(productId: string, ocrText: string | null): Promise<void>
   /** Löscht das Produkt samt Herstellerbestätigungen. Wirft, wenn es nicht gelöscht werden durfte. */
   deleteProduct(id: string): Promise<void>
@@ -82,9 +84,14 @@ function supabaseRepository(): Repository {
           : db.from('products').insert(row).select('id').single()
       const row = { ...input, status, status_reasons, info_updated_at: new Date().toISOString() }
       let { data, error } = await write(row)
-      if (error && /info_updated_at/.test(error.message)) {
-        // Datenbank noch ohne die Spalte aus 20261101000000_product_info_date.sql
-        const { info_updated_at: _t, ...legacy } = row
+      // Datenbank noch ohne neuere Spalten (20261101000000_product_info_date.sql, 20261202000000_contact_domain.sql):
+      // die fehlenden weglassen und erneut speichern
+      let legacy: Record<string, unknown> = row
+      const groups = [['contact_domain', 'contact_email'], ['info_updated_at']]
+      for (let i = 0; i < groups.length && error; i++) {
+        const cols = groups.find((g) => g.some((c) => error!.message.includes(c)))
+        if (!cols) break
+        legacy = Object.fromEntries(Object.entries(legacy).filter(([k]) => !cols.includes(k)))
         ;({ data, error } = await write(legacy))
       }
       if (error || !data) throw error ?? new Error('Speichern fehlgeschlagen')
@@ -92,6 +99,11 @@ function supabaseRepository(): Repository {
     },
     async addConfirmation(productId, input) {
       let { error } = await db.from('manufacturer_confirmations').insert({ ...input, product_id: productId })
+      if (error && /contact_domain/.test(error.message)) {
+        // Datenbank noch ohne die Spalte aus 20261202000000_contact_domain.sql
+        const { contact_domain: _d, ...rest } = input
+        ;({ error } = await db.from('manufacturer_confirmations').insert({ ...rest, product_id: productId }))
+      }
       if (error && /contact_(name|email)/.test(error.message)) {
         // Datenbank noch ohne die Spalten aus 20261031000000_confirmation_contact_fields.sql: alles in `contact` ablegen
         const { contact_name, contact_email, contact, ...rest } = input
@@ -106,6 +118,13 @@ function supabaseRepository(): Repository {
       // gespeicherten Status aktualisieren, damit Listen/Abfragen in der DB stimmen
       await db.from('products').update({ status: product.status, status_reasons: product.status_reasons }).eq('id', productId)
       return product
+    },
+    async setContact(productId, contact) {
+      const row = Object.fromEntries(Object.entries(contact).filter(([, v]) => v))
+      if (Object.keys(row).length === 0) return
+      const { error } = await db.from('products').update(row).eq('id', productId)
+      // Ohne die Spalten (Migration 20261202000000 nicht ausgeführt) bleibt der Kontakt nur an der Bestätigung
+      if (error && !/contact_domain|contact_email/.test(error.message)) throw error
     },
     async deleteProduct(id) {
       const { data, error } = await db.from('products').delete().eq('id', id).select('id')
@@ -181,6 +200,14 @@ function localRepository(): Repository {
       Object.assign(p, withStatus(p))
       store(all)
       return p
+    },
+    async setContact(productId, contact) {
+      const all = load()
+      const p = all.find((x) => x.id === productId)
+      if (!p) return
+      if (contact.contact_domain) p.contact_domain = contact.contact_domain
+      if (contact.contact_email) p.contact_email = contact.contact_email
+      store(all)
     },
     async deleteProduct(id) {
       store(load().filter((p) => p.id !== id))

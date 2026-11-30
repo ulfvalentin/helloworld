@@ -1,3 +1,4 @@
+import { FREE_MAIL } from '../../lib/contact'
 /**
  * Liest eine E-Mail eines Herstellers (eingefügter Text, .eml oder Weiterleitung) und erkennt Hersteller, Produkt,
  * Datum und die Aussage zu Gluten. Das Ergebnis ist ein Vorschlag; der Nutzer prüft es vor dem Speichern.
@@ -26,7 +27,6 @@ export interface ParsedEmail {
 }
 
 const MONTHS = ['januar', 'februar', 'märz', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'dezember']
-const FREE_MAIL = /^(gmail|googlemail|web|gmx|t-online|outlook|hotmail|yahoo|icloud|freenet|posteo|mail|live|me)\./i
 const LEGAL = String.raw`(?:GmbH\s*&\s*Co\.?\s*KGaA|GmbH\s*&\s*Co\.?\s*KG|GmbH|mbH|AG|KGaA|KG|SE|e\.\s?K\.|e\.\s?V\.|OHG|UG(?:\s*\(haftungsbeschränkt\))?|GbR)`
 /** Firmenname am Zeilenanfang bis zur Rechtsform („Importhaus Wilms / Impuls GmbH & Co. KG“). */
 const COMPANY_LINE = new RegExp(String.raw`^\W*([\p{Lu}][^,;\n]*?\b${LEGAL})(?![\p{L}])`, 'u')

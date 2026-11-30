@@ -18,6 +18,8 @@ export interface ManufacturerConfirmation {
   /** Ansprechpartner und seine E-Mail-Adresse (getrennt); `contact` enthält weitere Angaben wie Funktion oder Telefon */
   contact_name?: string | null
   contact_email?: string | null
+  /** Domain des Herstellers/Händlers, der geantwortet hat (z. B. „wankwai.de“) */
+  contact_domain?: string | null
   contact: string | null
   note: string | null
   created_at: string
@@ -40,6 +42,9 @@ export interface Product {
   updated_at: string
   /** Wann die Produktangaben zuletzt per Scan/Import eingetragen wurden (fehlt bei älteren Einträgen → `updated_at`) */
   info_updated_at?: string | null
+  /** Hersteller/Händler, der Auskunft gibt: Domain als eindeutiges Merkmal und E-Mail für Rückfragen */
+  contact_domain?: string | null
+  contact_email?: string | null
   confirmations: ManufacturerConfirmation[]
 }
 

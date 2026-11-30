@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { completeFromManufacturer } from '../features/email-import/completeProduct'
 import { CONFIRMATION_VALID_MONTHS, classify } from '../lib/classify'
+import { contactDomain } from '../lib/contact'
 import { formatDate, infoAge } from '../lib/infoAge'
 import { lookupManufacturer } from '../lib/manufacturer'
 import { repository } from '../lib/repository'
@@ -44,6 +45,7 @@ export function ProductDetail({
   const [searching, setSearching] = useState(false)
   const [searchNotice, setSearchNotice] = useState<string | null>(null)
   const missing = !product.ingredients_text || !product.image_url
+  const reach = productContact(product)
 
   /** Herstellerseite (bei Bedarf Händlerseiten) nach fehlenden Zutaten und Foto durchsuchen */
   async function search() {
@@ -68,6 +70,30 @@ export function ProductDetail({
           {[product.brand, product.barcode].filter(Boolean).join(' · ')}
         </p>
         <p className="small muted">Angaben eingetragen am {formatDate(age.date)}</p>
+        {(reach.domain || reach.email) && (
+          <p className="small" data-field="contact">
+            Hersteller/Händler:{' '}
+            {[
+              reach.domain && (
+                <a key="d" href={`https://${reach.domain}`} target="_blank" rel="noreferrer">
+                  {reach.domain}
+                </a>
+              ),
+              reach.email && (
+                <a key="m" href={inquiryLink(reach.email, product)}>
+                  {reach.email}
+                </a>
+              ),
+            ]
+              .filter(Boolean)
+              .map((x, i) => (
+                <span key={i}>
+                  {i > 0 && ' · '}
+                  {x}
+                </span>
+              ))}
+          </p>
+        )}
         <button onClick={onEdit}>Angaben bearbeiten</button>
       </div>
       {(searchNotice ?? notice) && (
@@ -92,6 +118,11 @@ export function ProductDetail({
           <button type="button" className="primary" onClick={onRescan}>
             Jetzt neu prüfen
           </button>
+          {reach.email && (
+            <a className="button secondary" href={inquiryLink(reach.email, product)}>
+              Beim Hersteller nachfragen ({reach.email})
+            </a>
+          )}
         </div>
       )}
       <Verdict result={result} onClose={onBack} />
@@ -130,6 +161,27 @@ export function ProductDetail({
       <DeleteProduct product={product} onDeleted={onDeleted} />
     </div>
   )
+}
+
+/** Wen man zu diesem Produkt fragt: am Produkt hinterlegt, sonst aus der neuesten Bestätigung mit E-Mail. */
+export function productContact(p: Pick<Product, 'contact_domain' | 'contact_email' | 'confirmations'>): { domain: string | null; email: string | null } {
+  const c = p.confirmations.find((x) => x.contact_email || x.contact_domain)
+  const email = p.contact_email || c?.contact_email || null
+  return { domain: p.contact_domain || c?.contact_domain || contactDomain(email), email }
+}
+
+/** Fertige Anfrage-Mail an den Hersteller (öffnet das Mailprogramm). */
+export function inquiryLink(email: string, p: Pick<Product, 'name' | 'brand' | 'barcode'>): string {
+  const what = [p.brand, p.name].filter(Boolean).join(' ') || 'Ihr Produkt'
+  const subject = `Anfrage Glutenfreiheit: ${what}`
+  const body = [
+    'Guten Tag,',
+    '',
+    `können Sie uns bitte bestätigen, ob das Produkt „${what}“${p.barcode ? ` (EAN ${p.barcode})` : ''} weiterhin glutenfrei ist – auch ohne Spuren durch Kreuzkontamination in der Herstellung?`,
+    '',
+    'Vielen Dank und freundliche Grüße',
+  ].join('\n')
+  return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
 }
 
 /** Ansprechpartner, E-Mail (anklickbar) und weitere Angaben einer Bestätigung. */
@@ -211,9 +263,11 @@ function ConfirmationForm({ productId, onSaved }: { productId: string; onSaved: 
         confirms_gluten_free: positive,
         contact_name: contactName.trim() || null,
         contact_email: contactEmail.trim() || null,
+        contact_domain: contactDomain(contactEmail),
         contact: contact.trim() || null,
         note: note || null,
       })
+      if (contactEmail.trim()) await repository.setContact(productId, { contact_domain: contactDomain(contactEmail), contact_email: contactEmail.trim() })
       setContactName('')
       setContactEmail('')
       setContact('')

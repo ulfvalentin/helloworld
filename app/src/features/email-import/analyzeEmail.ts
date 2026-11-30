@@ -1,3 +1,4 @@
+import { contactDomain } from '../../lib/contact'
 import { supabase } from '../../lib/supabase'
 import { type ParsedEmail, parseEmail, readableEmail } from './parseEmail'
 
@@ -21,6 +22,10 @@ export interface EmailAnalysis {
   /** Funktion, Telefon, Website */
   contactExtra: string
   website: string | null
+  /** Domain des Herstellers/Händlers (aus Absender-Adresse oder Website) */
+  domain: string | null
+  /** Aussage über das ganze Sortiment, falls die Mail eine macht (wörtlich) */
+  wholeRange: string | null
   /** YYYY-MM-DD oder null */
   date: string | null
   products: MailProduct[]
@@ -39,6 +44,8 @@ export interface AiReading {
   phone: string
   website: string
   date: string
+  applies_to_all?: boolean
+  scope_quote?: string
   products: { name: string; brand: string; barcode: string; verdict: Verdict; quote: string }[]
 }
 
@@ -72,11 +79,14 @@ export function mergeAnalysis(parsed: ParsedEmail, ai: AiReading | null, aiError
     parsed.product || parsed.barcode
       ? [{ name: clean(parsed.product), brand: manufacturer, barcode: parsed.barcode ?? '', verdict: parsed.verdict, quote: parsed.quote }]
       : []
+  const contactEmail = clean(ai?.contact_email) || clean(parsed.contactEmail ?? parsed.fromEmail)
   return {
     parsed,
     manufacturer,
     contactName: clean(ai?.contact_name) || clean(parsed.contactName ?? parsed.fromName),
-    contactEmail: clean(ai?.contact_email) || clean(parsed.contactEmail ?? parsed.fromEmail),
+    contactEmail,
+    domain: contactDomain(contactEmail, website) ?? contactDomain(parsed.fromEmail, null),
+    wholeRange: ai?.applies_to_all ? clean(ai.scope_quote) || 'Die Aussage gilt für das gesamte Sortiment.' : null,
     contactExtra: [role, phone && `Tel. ${phone}`, website].filter(Boolean).join(' · '),
     website: website || null,
     date: validDate(ai?.date) ?? parsed.date,
