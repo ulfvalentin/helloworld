@@ -2,9 +2,9 @@
 // Das Supabase-Zugangstoken der App wird beim Supabase-Projekt geprüft. URL und Publishable Key sind öffentlich
 // (stehen auch in .env.production); in der Testumgebung kommen sie aus den Vercel-Variablen.
 
-const SUPABASE_URL =
+export const SUPABASE_URL =
   process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? 'https://jvjkvydixrwxmdhadxge.supabase.co'
-const SUPABASE_ANON_KEY =
+export const SUPABASE_ANON_KEY =
   process.env.SUPABASE_ANON_KEY ?? process.env.VITE_SUPABASE_ANON_KEY ?? 'sb_publishable_XFAKLhYRwJK-byA-VlDi8Q_XgcVTe-4'
 
 /** E-Mail des angemeldeten Nutzers (oder `null` ohne E-Mail); `false`, wenn das Token nicht gültig ist. */
