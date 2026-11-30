@@ -78,3 +78,14 @@ describe('Posteingang', () => {
     expect(authWarning({})).toBeNull()
   })
 })
+
+describe('Kontakt', () => {
+  it('leitet die Domain aus der Absender-Adresse ab, bei Freemail aus der Website', () => {
+    const a = mergeAnalysis(parseEmail(MAIL), { ...AI, contact_email: 'qs@kaeserei-beispiel.de', applies_to_all: true, scope_quote: 'Alle unsere Käse sind glutenfrei.' })
+    expect(a.domain).toBe('kaeserei-beispiel.de')
+    expect(a.wholeRange).toBe('Alle unsere Käse sind glutenfrei.')
+    const b = mergeAnalysis(parseEmail(MAIL), { ...AI, contact_email: 'kaeserei@gmail.com', website: 'www.kaeserei.de' })
+    expect(b.domain).toBe('kaeserei.de')
+    expect(b.wholeRange).toBeNull()
+  })
+})
