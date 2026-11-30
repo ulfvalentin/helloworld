@@ -300,7 +300,7 @@ export function classify(input: ClassificationInput): Classification {
     if (claim)
       add('„Glutenfrei“ steht auf der Verpackung, oder auf der Hersteller-Website – aber ohne Zertifizierungslogo.')
     if (traces.length) add(`Spurenhinweis ohne Gluten: „${traces.join('; ')}“.`)
-    add('Kreuzkontamination (Spuren) ist nicht ausgeschlossen.')
+    add('Spuren von Gluten sind möglich (z. B. aus derselben Fabrik) – der Hersteller hat es nicht ausgeschlossen.')
     add(
       'Für „Sicher glutenfrei“: Hersteller anfragen (gilt 6 Monate) oder Zertifizierungslogo bestätigen.',
     )

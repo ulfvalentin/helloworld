@@ -130,7 +130,7 @@ describe('classify', () => {
   it('Zutaten ohne Gluten, auch ohne „glutenfrei“-Angabe → keine glutenhaltigen Zutaten', () => {
     const r = classify({ ingredientsText: 'Tomaten, Salz', now })
     expect(r.status).toBe('unverified_gluten_free')
-    expect(r.reasons.join(' ')).toMatch(/Kreuzkontamination/)
+    expect(r.reasons.join(' ')).toMatch(/Spuren von Gluten sind möglich/)
   })
 
   it('unsicher gelesene Zutatenliste → unbekannt statt „keine glutenhaltigen Zutaten“', () => {

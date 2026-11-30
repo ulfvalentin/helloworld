@@ -258,6 +258,8 @@ export function assembleDraft(c: CheckContext, override: { name?: string | null;
           chosen: chosen?.source ?? null,
           statements: manufacturer?.glutenStatements ?? [],
         }),
+        // Allergen-/Spurenangaben der Hersteller-Seite mit auf Gluten durchsuchen (z. B. „kann Spuren von Weizen enthalten“)
+        manufacturer?.found && manufacturer.allergens ? `Hersteller-Website: Allergene: ${manufacturer.allergens}` : null,
         // Zweite Hersteller-/Händlerseite: zählt bei Gluten-Widersprüchen wie jede weitere Quelle
         alt && manufacturer?.alternative ? `Quelle ${host(manufacturer.alternative.url)}: ${alt.text}` : null,
       ]
@@ -266,6 +268,13 @@ export function assembleDraft(c: CheckContext, override: { name?: string | null;
     certified_label: existing?.certified_label || logoConfirmed,
     certification_note: existing?.certification_note ?? (logoConfirmed ? `Lizenz ${logoLicense} (auf dem Foto erkannt)` : null),
     image_url: existing?.image_url ?? (manufacturer?.exact ? manufacturer.imageUrl : null) ?? external?.imageUrl ?? null,
+    // Gefundene Hersteller-/Händlerseite: dort stehen oft mehr Angaben (Allergene, Spuren)
+    ...(manufacturer?.found && manufacturer.sourceUrl
+      ? { source_url: manufacturer.sourceUrl, contact_domain: existing?.contact_domain ?? host(manufacturer.sourceUrl) }
+      : !existing?.source_url && c.websites[0]
+        ? // ohne Treffer: wenigstens die Adresse von der Packung (Startseite)
+          { source_url: c.websites[0], contact_domain: existing?.contact_domain ?? host(c.websites[0]) }
+        : {}),
   }
   const reports = [reportDb(c), reportPhoto(c), reportMfr(c), reportOff(c)]
   const ingredients: IngredientInfo = {

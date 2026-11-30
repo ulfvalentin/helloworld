@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CameraIcon, CheckIcon, LoaderIcon, MinusIcon, SearchIcon } from '../../components/icons'
+import { CameraIcon, CheckIcon, LoaderIcon, MinusIcon, SearchIcon, WheatIcon } from '../../components/icons'
 import { Verdict } from '../../components/Verdict'
 import { Viewfinder } from '../../components/Viewfinder'
-import { STATUS_META, classify, oatNote } from '../../lib/classify'
+import { classify, oatNote } from '../../lib/classify'
+import { StatusBadge } from '../../components/StatusBadge'
+import type { CheckJob } from '../../lib/useScanFlow'
 import { repository } from '../../lib/repository'
 import type { ProgressStep, StepId } from '../../lib/runCheck'
 import type { ScanFlow } from '../../lib/useScanFlow'
@@ -19,12 +21,15 @@ export function CheckWizard({
   onOpenProduct,
   saved = null,
   onDismissSaved,
+  onOpenJob,
 }: {
   scan: ScanFlow
   onOpenProduct: (p: Product) => void
   /** gerade gespeichertes Produkt – wird oben bestätigt, bis das nächste beginnt */
   saved?: Product | null
   onDismissSaved?: () => void
+  /** fertige Prüfung aus der Liste öffnen */
+  onOpenJob?: (id: number) => void
 }) {
   const { files, setFiles, barcode, setBarcode, busy, steps, error } = scan
   // Wer zurückkommt (z. B. nach einem Fehler), landet wieder bei den Fotos
@@ -52,6 +57,7 @@ export function CheckWizard({
   }
 
   function nextProduct() {
+    scan.continueInBackground()
     scan.reset()
     setFound(null)
     setTyped('')
@@ -59,23 +65,23 @@ export function CheckWizard({
   }
 
   // Schritt 3: Suche läuft
-  if (busy) return <Research steps={steps} onCancel={scan.cancel} withPhotos={files.length > 0} />
+  if (busy) return <Research steps={steps} onCancel={scan.cancel} onNext={nextProduct} withPhotos={(scan.watched?.files.length ?? 0) > 0} />
 
   if (step === 1)
     return (
       <div className="page stack" data-page="check" data-step="1">
         <StepHead n={1} title="Barcode scannen" />
         {saved && !found && !barcode && (
-          <div className="card saved-card" role="status">
-            <CheckIcon className="icon-green" />
+          <button type="button" className="saved-card" onClick={() => onOpenProduct(saved)} role="status">
+            <CheckIcon size={28} className="icon-green" />
             <span>
-              <strong>Gespeichert:</strong> {saved.name ?? 'Produkt'} – {STATUS_META[saved.status].label}
+              <strong>{saved.name ?? 'Produkt'}</strong>
+              <small>{[saved.brand, 'geprüft und gespeichert'].filter(Boolean).join(' · ')}</small>
             </span>
-            <button type="button" className="text-button" onClick={() => onOpenProduct(saved)}>
-              Ansehen
-            </button>
-          </div>
+            <StatusBadge status={saved.status} />
+          </button>
         )}
+        {!found && !barcode && <JobList jobs={scan.jobs} onOpen={(id) => onOpenJob?.(id)} onRemove={scan.remove} onRetry={scan.retry} />}
         {found ? (
           <FoundProduct
             product={found}
@@ -215,7 +221,8 @@ function Photos({
     kontakt: files[1] ?? null,
     weitere: files.slice(2),
   }))
-  const [noContact, setNoContact] = useState(false)
+  /** Foto 2 nicht nötig: steht schon auf Foto 1 oder gar nicht auf der Packung */
+  const [noContact, setNoContact] = useState<null | 'auf-foto-1' | 'keine'>(null)
   const update = (next: typeof slots) => {
     setSlots(next)
     setFiles([next.zutaten, next.kontakt, ...next.weitere].filter((f): f is File => f !== null))
@@ -251,17 +258,29 @@ function Photos({
           file={slots.kontakt}
           primary={Boolean(slots.zutaten) && !slots.kontakt && !noContact}
           onPick={(f) => {
-            setNoContact(false)
+            setNoContact(null)
             update({ ...slots, kontakt: f })
           }}
           skip={
             !slots.kontakt &&
             (noContact ? (
-              <p className="small">Ohne Hersteller-Adresse – in Ordnung.</p>
+              <p className="lead">
+                <CheckIcon className="icon-green" /> {noContact === 'auf-foto-1' ? 'Steht schon auf Foto 1 – prima.' : 'Ohne Hersteller-Adresse – in Ordnung.'}{' '}
+                <button type="button" className="text-button" onClick={() => setNoContact(null)}>
+                  Ändern
+                </button>
+              </p>
             ) : (
-              <button type="button" className="text-button" onClick={() => setNoContact(true)}>
-                Keine Hersteller-Adresse auf der Packung
-              </button>
+              <div className="stack" style={{ gap: 4 }}>
+                {slots.zutaten && (
+                  <button type="button" onClick={() => setNoContact('auf-foto-1')}>
+                    Adresse ist schon auf Foto 1
+                  </button>
+                )}
+                <button type="button" onClick={() => setNoContact('keine')}>
+                  Keine Hersteller-Adresse auf der Packung
+                </button>
+              </div>
             ))
           }
         />
@@ -399,25 +418,58 @@ function PhotoSlot({
   )
 }
 
-/** Schritt 3: großes Rad und drei verständliche Zeilen statt der technischen Prüfschritte. */
+/** Schritt 3: animiertes Rad mit wechselnden Hinweisen, damit niemand denkt, die App hänge. */
 const RESEARCH: { label: string; ids: StepId[] }[] = [
   { label: 'Zutaten vom Foto lesen', ids: ['foto'] },
   { label: 'Hersteller-Seite durchsuchen', ids: ['hersteller', 'openfoodfacts'] },
   { label: 'Ergebnis zusammenstellen', ids: ['abgleich'] },
 ]
 
-function Research({ steps, onCancel, withPhotos }: { steps: ProgressStep[] | null; onCancel: () => void; withPhotos: boolean }) {
+/** Wechselnde Hinweise je tatsächlichem Schritt – kein vorgetäuschter Fortschritt. */
+const HINTS: Record<'foto' | 'suche' | 'abgleich', string[]> = {
+  foto: ['Wir lesen die Zutatenliste vom Foto …', 'Wir suchen den Barcode in der Datenbank …'],
+  suche: ['Wir suchen die Website des Herstellers …', 'Wir schauen uns verschiedene Seiten an …', 'Wir suchen nach Zutaten und Allergenen …', 'Wir achten auf Hinweise zu Spuren …'],
+  abgleich: ['Wir vergleichen die Angaben …', 'Gleich geschafft …'],
+}
+
+function Research({
+  steps,
+  onCancel,
+  onNext,
+  withPhotos,
+}: {
+  steps: ProgressStep[] | null
+  onCancel: () => void
+  onNext: () => void
+  withPhotos: boolean
+}) {
   const state = (ids: StepId[]) => {
     const mine = (steps ?? []).filter((s) => ids.includes(s.id))
     if (mine.length && mine.every((s) => s.state === 'fertig')) return 'fertig'
     return mine.some((s) => s.state === 'läuft') ? 'läuft' : 'wartet'
   }
+  const phase = state(['abgleich']) === 'läuft' ? 'abgleich' : state(['foto', 'datenbank']) === 'fertig' ? 'suche' : 'foto'
+  const list = phase === 'foto' && !withPhotos ? HINTS.foto.slice(1) : HINTS[phase]
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), 2800)
+    return () => clearInterval(t)
+  }, [])
+  const hint = list[tick % list.length]
   return (
     <div className="page stack" data-page="check" data-step="3">
       <StepHead n={3} title="Produkt im Internet suchen" />
       <div className="research" role="status" aria-live="polite">
-        <LoaderIcon size={64} className="spin" />
-        <p className="lead">Wir suchen im Internet nach Angaben zu diesem Produkt. Das dauert bis zu einer Minute.</p>
+        <div className="search-wheel" aria-hidden="true">
+          <span className="wheel-ring" />
+          <WheatIcon size={44} />
+        </div>
+        <div>
+          <p className="lead research-hint" key={hint}>
+            {hint}
+          </p>
+          <p className="small">Das dauert bis zu einer Minute.</p>
+        </div>
       </div>
       <ul className="research-steps">
         {RESEARCH.map((r, i) => {
@@ -430,9 +482,119 @@ function Research({ steps, onCancel, withPhotos }: { steps: ProgressStep[] | nul
           )
         })}
       </ul>
-      <button type="button" onClick={onCancel}>
-        Abbrechen
+      <button type="button" onClick={onNext}>
+        Nächstes Produkt scannen
       </button>
+      <p className="small">
+        Die Suche läuft weiter, das Ergebnis findest du danach unter „Prüfen“ und auf dem Startbildschirm. Bitte die App so lange geöffnet lassen.
+      </p>
+      <button type="button" className="text-button" onClick={onCancel}>
+        Suche abbrechen
+      </button>
+    </div>
+  )
+}
+
+/** Laufende und fertige Prüfungen (die Suche läuft im Hintergrund, während man weiterscannt). */
+function JobList({
+  jobs,
+  onOpen,
+  onRemove,
+  onRetry,
+}: {
+  jobs: CheckJob[]
+  onOpen: (id: number) => void
+  onRemove: (id: number) => void
+  onRetry: (id: number) => void
+}) {
+  if (jobs.length === 0) return null
+  const ready = jobs.filter((j) => j.draft).length
+  return (
+    <div className="card stack job-list" aria-label="Deine Prüfungen">
+      <h3>{ready ? `${ready === 1 ? 'Ein Ergebnis' : `${ready} Ergebnisse`} – noch nicht gespeichert` : 'Suche läuft im Hintergrund'}</h3>
+      <p className="small">Bitte die App geöffnet lassen, bis alles gespeichert ist.</p>
+      {jobs.map((j) => (
+        <JobRow key={j.id} job={j} onOpen={onOpen} onRemove={onRemove} onRetry={onRetry} />
+      ))}
+    </div>
+  )
+}
+
+function JobRow({ job: j, onOpen, onRemove, onRetry }: { job: CheckJob; onOpen: (id: number) => void; onRemove: (id: number) => void; onRetry: (id: number) => void }) {
+  const [thumb, setThumb] = useState<string | null>(null)
+  const [confirm, setConfirm] = useState(false)
+  useEffect(() => {
+    if (!j.files[0]) return
+    const url = URL.createObjectURL(j.files[0])
+    setThumb(url)
+    return () => URL.revokeObjectURL(url)
+  }, [j.files])
+  const status = useMemo(
+    () =>
+      j.draft
+        ? classify({
+            ingredientsText: j.draft.input.ingredients_text,
+            labelText: j.draft.input.label_text,
+            certifiedLabel: j.draft.input.certified_label,
+            confirmations: j.draft.existing?.confirmations,
+            ingredientsReliable: j.draft.ingredients.trusted,
+          }).status
+        : null,
+    [j.draft],
+  )
+  const pic = thumb ? <img className="job-thumb" src={thumb} alt="" /> : <span className="job-thumb" />
+  if (j.draft && status)
+    return (
+      <button type="button" className="job-row job-open" onClick={() => onOpen(j.id)}>
+        {pic}
+        <span>
+          <strong>
+            {!j.seen && <span className="new-dot" aria-label="neu" />} {j.label}
+          </strong>
+          <StatusBadge status={status} long />
+          <small>Antippen, ansehen und speichern</small>
+        </span>
+        <span aria-hidden="true">›</span>
+      </button>
+    )
+  if (j.error)
+    return (
+      <div className="job-row stack">
+        <div className="job-open">
+          {pic}
+          <span>
+            <strong>{j.label}</strong>
+            <small className="error">Die Suche hat nicht geklappt.</small>
+          </span>
+        </div>
+        <button type="button" onClick={() => onRetry(j.id)}>
+          Noch einmal versuchen
+        </button>
+        {confirm ? (
+          <div className="row">
+            <button type="button" onClick={() => onRemove(j.id)}>
+              Ja, entfernen
+            </button>
+            <button type="button" onClick={() => setConfirm(false)}>
+              Behalten
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="text-button" onClick={() => setConfirm(true)}>
+            Entfernen
+          </button>
+        )}
+      </div>
+    )
+  return (
+    <div className="job-row job-open">
+      {pic}
+      <span>
+        <strong>{j.label}</strong>
+        <small>
+          <LoaderIcon className="spin" /> Wir suchen noch …
+        </small>
+      </span>
     </div>
   )
 }

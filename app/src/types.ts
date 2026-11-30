@@ -45,6 +45,8 @@ export interface Product {
   /** Hersteller/Händler, der Auskunft gibt: Domain als eindeutiges Merkmal und E-Mail für Rückfragen */
   contact_domain?: string | null
   contact_email?: string | null
+  /** Seite beim Hersteller/Händler, auf der die Angaben gefunden wurden */
+  source_url?: string | null
   confirmations: ManufacturerConfirmation[]
 }
 

@@ -8,6 +8,7 @@ import { repository } from '../lib/repository'
 import type { ManufacturerConfirmation, Product } from '../types'
 import { CheckIcon, TriangleAlertIcon, XIcon } from './icons'
 import { Verdict } from './Verdict'
+import { siteLabel } from '../features/scan-page/ProductSummary'
 
 export function ProductDetail({
   product,
@@ -70,13 +71,13 @@ export function ProductDetail({
           {[product.brand, product.barcode].filter(Boolean).join(' · ')}
         </p>
         <p className="small muted">Angaben eingetragen am {formatDate(age.date)}</p>
-        {(reach.domain || reach.email) && (
+        {(reach.domain || reach.email || product.source_url) && (
           <p className="small" data-field="contact">
             Hersteller/Händler:{' '}
             {[
-              reach.domain && (
-                <a key="d" href={`https://${reach.domain}`} target="_blank" rel="noreferrer">
-                  {reach.domain}
+              (product.source_url || reach.domain) && (
+                <a key="d" href={product.source_url ?? `https://${reach.domain}`} target="_blank" rel="noreferrer">
+                  {product.source_url ? siteLabel(product.source_url) : reach.domain}
                 </a>
               ),
               reach.email && (

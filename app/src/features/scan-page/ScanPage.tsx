@@ -194,6 +194,9 @@ export function ScanPage({
         </>
       )}
 
+      {/* Hinweise (Allergene, Spuren, Unterschiede zur Hersteller-Seite) sind wichtig – nicht eingeklappt */}
+      {check.notes.length > 0 && <Notes notes={check.notes} />}
+
       {confirmDiscard && (
         <div className="dialog-backdrop" onClick={() => setConfirmDiscard(false)}>
           <div className="card stack dialog" role="alertdialog" aria-modal="true" aria-label="Prüfung verwerfen" onClick={(e) => e.stopPropagation()}>
@@ -266,7 +269,6 @@ export function ScanPage({
           )}
 
           {!needsMorePhotos && photoCard}
-          <Notes notes={check.notes} />
           {!context.edit && <CheckSteps check={check} />}
 
           <h3>Produkt bearbeiten</h3>

@@ -8,7 +8,8 @@ import { EMPTY_INPUT } from '../../lib/runCheck'
 import type { Product } from '../../types'
 import { analyzeEmail, type EmailAnalysis, type MailProduct } from './analyzeEmail'
 import { completeFromManufacturer } from './completeProduct'
-import { authWarning, INBOUND_ADDRESS, type InboxMail, inboxRaw, listInbox, markInbox } from './inbox'
+import { parseEmail } from './parseEmail'
+import { authWarning, INBOUND_ADDRESS, type InboxMail, inboxRaw, listInbox, markInbox, markOpened } from './inbox'
 
 const words = (s: string | null) => (s ?? '').toLowerCase().split(/[^a-zäöüß0-9]+/).filter((w) => w.length >= 3)
 
@@ -31,6 +32,19 @@ async function findCandidates(p: Pick<MailProduct, 'name' | 'brand' | 'barcode'>
     .filter((x) => (p.barcode && x.barcode === p.barcode) || score(x) >= 0.5)
     .sort((a, b) => score(b) - score(a))
     .slice(0, 5)
+}
+
+/** Betreff ohne „WG:/Fw:/AW:“-Ketten, damit die Liste lesbar bleibt. */
+const cleanSubject = (s: string | null) => (s ?? '').replace(/^\s*((AW|RE|WG|FW|FWD|Antwort|\[External\])\s*:?\s*)+/i, '').trim() || '(ohne Betreff)'
+
+/** Wer hat geantwortet? Firma bzw. Absender aus der weitergeleiteten Mail. */
+function senderOf(m: InboxMail): string {
+  try {
+    const p = parseEmail(inboxRaw(m))
+    return p.manufacturer || p.fromName || p.fromEmail || 'Unbekannter Absender'
+  } catch {
+    return 'Unbekannter Absender'
+  }
 }
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -74,7 +88,16 @@ const toRow = (p: MailProduct, candidates: Product[] = []): Row => ({
  * Die KI erkennt alle Produkte mit ihrer Aussage zu Gluten; nach der Kontrolle landen sie mit der Bestätigung in
  * der Datenbank. Domain und E-Mail des Herstellers/Händlers werden am Produkt hinterlegt (für Rückfragen).
  */
-export function EmailImport({ onSaved, userEmail = null }: { onSaved: (p: Product, notice?: string) => void; userEmail?: string | null }) {
+export function EmailImport({
+  onSaved,
+  userEmail = null,
+  onInboxChange,
+}: {
+  onSaved: (p: Product, notice?: string) => void
+  userEmail?: string | null
+  /** Posteingang hat sich geändert (Punkt auf der Startseite neu zählen) */
+  onInboxChange?: () => void
+}) {
   const [raw, setRaw] = useState('')
   const [inbox, setInbox] = useState<{ ready: boolean; mails: InboxMail[] } | null>(null)
   const [loadingInbox, setLoadingInbox] = useState(false)
@@ -109,7 +132,10 @@ export function EmailImport({ onSaved, userEmail = null }: { onSaved: (p: Produc
     setLoadingInbox(true)
     return listInbox()
       .catch(() => ({ ready: false, mails: [] }))
-      .then((r) => setInbox(r))
+      .then((r) => {
+        setInbox(r)
+        onInboxChange?.()
+      })
       .finally(() => setLoadingInbox(false))
   }
   useEffect(() => {
@@ -158,6 +184,11 @@ export function EmailImport({ onSaved, userEmail = null }: { onSaved: (p: Produc
   }
 
   function openMail(mail: InboxMail) {
+    if (!mail.opened_at) {
+      void markOpened(mail.id)
+      setInbox((i) => i && { ...i, mails: i.mails.map((m) => (m.id === mail.id ? { ...m, opened_at: new Date().toISOString() } : m)) })
+      onInboxChange?.()
+    }
     setRaw(mail.body)
     void read(inboxRaw(mail), mail)
   }
@@ -174,6 +205,7 @@ export function EmailImport({ onSaved, userEmail = null }: { onSaved: (p: Produc
     try {
       await markInbox(mail.id, 'verworfen')
       setInbox((i) => i && { ...i, mails: i.mails.filter((m) => m.id !== mail.id) })
+      onInboxChange?.()
       if (fromInbox?.id === mail.id) close()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -220,6 +252,7 @@ export function EmailImport({ onSaved, userEmail = null }: { onSaved: (p: Produc
       if (fromInbox) {
         await markInbox(fromInbox.id, 'erledigt').catch(() => undefined)
         setInbox((i) => i && { ...i, mails: i.mails.filter((m) => m.id !== fromInbox.id) })
+        onInboxChange?.()
       }
       // Immer auch die Herstellerseite befragen: Zutaten und Produktfoto ergänzen, was dem Eintrag fehlt
       setStage('lookup')
@@ -296,54 +329,74 @@ export function EmailImport({ onSaved, userEmail = null }: { onSaved: (p: Produc
       {!analysis && <h1>Via E-Mail verifizieren</h1>}
 
       {!analysis && withInbox && (
-        <div className="card stack" data-section="forward">
-          <h2 className="box-title">1. Herstellerbestätigung weiterleiten</h2>
-          <ol className="howto">
-            <li>Öffne in deinem E-Mail-Programm die Antwort des Herstellers.</li>
-            <li>Tippe auf „Weiterleiten“.</li>
-            <li>
-              Als Empfänger eintragen:
-              <span className="inbound-address">
-                {INBOUND_ADDRESS.split('@')[0]}
-                <wbr />@{INBOUND_ADDRESS.split('@')[1]}
-              </span>
-            </li>
-            <li>Senden. Danach hier auf „Neue Mails abrufen“ tippen.</li>
-          </ol>
-          <p className="notice-box warn">
-            <strong>Wichtig:</strong> von deiner Adresse {userEmail ? <strong>{userEmail}</strong> : 'mit der du hier angemeldet bist'} weiterleiten – sonst kommt die Mail nicht an.
-          </p>
-          <a className="button" href="/wheatshield.vcf" download="Wheat Shield.vcf">
-            <UserPlusIcon /> Wheat-Shield-Adresse zu den Kontakten hinzufügen
-          </a>
-          <button type="button" className="text-button" onClick={() => void copyAddress()}>
-            <CopyIcon /> {copied ? 'Adresse kopiert' : 'Adresse kopieren'}
-          </button>
-
-          <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
-            <h3>Posteingang{inbox.mails.length ? ` (${inbox.mails.length})` : ''}</h3>
+        <div className="card stack" data-section="inbox">
+          <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
+            <h2 className="box-title">Posteingang</h2>
             <button type="button" onClick={() => void loadInbox()} disabled={loadingInbox} style={{ flex: '0 0 auto' }}>
-              {loadingInbox ? 'Lade …' : 'Neue Mails abrufen'}
+              {loadingInbox ? 'Lade …' : '↻ Abrufen'}
             </button>
           </div>
-          {inbox.mails.length === 0 && <p className="small">Noch keine weitergeleiteten Mails.</p>}
-          {inbox.mails.map((m) => (
-            <div key={m.id} className="stack inbox-mail" style={{ gap: 6 }}>
-              <strong>{m.subject || '(ohne Betreff)'}</strong>
-              <span className="small">
-                {formatDate(m.received_at)}
-                {m.attachments?.length ? ` · ${m.attachments.length} Anhang${m.attachments.length > 1 ? 'e' : ''}` : ''}
-              </span>
-              <div className="photo-buttons">
-                <button className="photo-button" type="button" onClick={() => openMail(m)} disabled={reading || busy}>
-                  <MailIcon /> {reading && fromInbox?.id === m.id ? 'Lese …' : 'Öffnen'}
-                </button>
-                <button className="photo-button secondary" type="button" onClick={() => discard(m)} disabled={reading || busy}>
-                  Löschen
-                </button>
-              </div>
-            </div>
-          ))}
+          {inbox.mails.length === 0 ? (
+            <p className="small">Noch keine weitergeleiteten Mails.</p>
+          ) : (
+            <>
+              <p className="small">
+                {inbox.mails.filter((m) => !m.opened_at).length > 0
+                  ? `${inbox.mails.filter((m) => !m.opened_at).length} neue ${inbox.mails.filter((m) => !m.opened_at).length === 1 ? 'Mail' : 'Mails'} – zum Öffnen antippen`
+                  : 'Zum Öffnen antippen'}
+              </p>
+              <ul className="inbox-list">
+                {inbox.mails.map((m) => (
+                  <li key={m.id}>
+                    <button type="button" className={`inbox-row${m.opened_at ? '' : ' unread'}`} onClick={() => openMail(m)} disabled={reading || busy}>
+                      <span className={m.opened_at ? 'read-dot' : 'new-dot'} aria-label={m.opened_at ? 'gelesen' : 'neu'} />
+                      <span className="inbox-text">
+                        <strong>{senderOf(m)}</strong>
+                        <span className="inbox-subject">{cleanSubject(m.subject)}</span>
+                        <small>
+                          {formatDate(m.received_at)}
+                          {m.opened_at ? ' · angesehen' : ' · neu'}
+                          {m.attachments?.length ? ` · ${m.attachments.length} Anhang${m.attachments.length > 1 ? 'e' : ''}` : ''}
+                        </small>
+                      </span>
+                      {reading && fromInbox?.id === m.id ? <span className="small">Lese …</span> : <span aria-hidden="true">›</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+
+      {!analysis && withInbox && (
+        <div className="card stack" data-section="forward">
+          <h2 className="box-title">1. Herstellerbestätigung weiterleiten</h2>
+          <p>Leite die Antwort des Herstellers weiter an:</p>
+          <p className="inbound-address">
+            {INBOUND_ADDRESS.split('@')[0]}
+            <wbr />@{INBOUND_ADDRESS.split('@')[1]}
+          </p>
+          <div className="photo-buttons">
+            <a className="photo-button secondary" href="/wheatshield.vcf" download="Wheat Shield.vcf">
+              <UserPlusIcon /> Zu Kontakten
+            </a>
+            <button type="button" className="photo-button secondary" onClick={() => void copyAddress()}>
+              <CopyIcon /> {copied ? 'Kopiert' : 'Kopieren'}
+            </button>
+          </div>
+          <p className="small">
+            <strong>Wichtig:</strong> von {userEmail ? <strong>{userEmail}</strong> : 'deiner Login-Adresse'} weiterleiten.
+          </p>
+          <details className="howto-details">
+            <summary>So geht das Weiterleiten</summary>
+            <ol className="howto">
+              <li>Öffne in deinem E-Mail-Programm die Antwort des Herstellers.</li>
+              <li>Tippe auf „Weiterleiten“.</li>
+              <li>Als Empfänger „Wheat Shield“ wählen (oder die Adresse oben eintragen).</li>
+              <li>Senden – die Mail erscheint nach kurzer Zeit oben im Posteingang.</li>
+            </ol>
+          </details>
         </div>
       )}
 
@@ -519,8 +572,13 @@ export function EmailImport({ onSaved, userEmail = null }: { onSaved: (p: Produc
           )}
           {error && <p className="error">{error}</p>}
           <button type="button" onClick={close} disabled={busy}>
-            Nicht speichern
+            {fromInbox ? 'Zurück zum Posteingang' : 'Nicht speichern'}
           </button>
+          {fromInbox && (
+            <button type="button" className="text-button" onClick={() => void discard(fromInbox)} disabled={busy}>
+              Mail aus dem Posteingang löschen
+            </button>
+          )}
           <details className="card details-card">
             <summary>Ganze E-Mail anzeigen</summary>
             <pre className="mail-text">{analysis.parsed.body || raw}</pre>
