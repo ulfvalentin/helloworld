@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CheckIcon, ImageUpIcon, MailIcon } from '../../components/icons'
+import { CheckIcon, CopyIcon, ImageUpIcon, MailIcon, UserPlusIcon } from '../../components/icons'
 import { StatusBadge } from '../../components/StatusBadge'
 import { contactDomain } from '../../lib/contact'
 import { lookupManufacturer } from '../../lib/manufacturer'
@@ -40,13 +40,13 @@ const formatDate = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { 
 interface Row {
   key: number
   include: boolean
-  /** in der kompakten Liste aufgeklappt */
-  open: boolean
   name: string
   brand: string
   barcode: string
   positive: boolean
   unclear: boolean
+  /** Bei unklarer Mail hat der Nutzer selbst entschieden (Anzeige „Du hast gewählt …“) */
+  decided: boolean
   quote: string | null
   candidates: Product[]
   /** id eines vorhandenen Produkts oder „new“ */
@@ -57,26 +57,24 @@ let rowKey = 0
 const toRow = (p: MailProduct, candidates: Product[] = []): Row => ({
   key: ++rowKey,
   include: true,
-  open: false,
   name: p.name,
   brand: p.brand,
   barcode: p.barcode,
   positive: p.verdict === 'yes',
   unclear: p.verdict === 'unclear',
+  decided: false,
   quote: p.quote,
   candidates,
   target: candidates[0]?.id ?? 'new',
 })
 
-/** Ab so vielen Produkten zeigt die Prüfung eine Mengenangabe und eine kompakte Liste. */
-const COMPACT_FROM = 4
 
 /**
  * E-Mails von Herstellern oder Händlern: weitergeleitete Mails aus dem Posteingang oder eingefügter Text / .eml.
  * Die KI erkennt alle Produkte mit ihrer Aussage zu Gluten; nach der Kontrolle landen sie mit der Bestätigung in
  * der Datenbank. Domain und E-Mail des Herstellers/Händlers werden am Produkt hinterlegt (für Rückfragen).
  */
-export function EmailImport({ onSaved }: { onSaved: (p: Product, notice?: string) => void }) {
+export function EmailImport({ onSaved, userEmail = null }: { onSaved: (p: Product, notice?: string) => void; userEmail?: string | null }) {
   const [raw, setRaw] = useState('')
   const [inbox, setInbox] = useState<{ ready: boolean; mails: InboxMail[] } | null>(null)
   const [loadingInbox, setLoadingInbox] = useState(false)
@@ -95,6 +93,12 @@ export function EmailImport({ onSaved }: { onSaved: (p: Product, notice?: string
   const [stage, setStage] = useState<'save' | 'lookup'>('save')
   const [saved, setSaved] = useState<{ product: Product; notice?: string }[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /** Abschnitt 2 „Hersteller-E-Mail manuell hinzufügen“ aufgeklappt (ohne Datenbank immer) */
+  const [manualOpen, setManualOpen] = useState(false)
+  const [manualEmail, setManualEmail] = useState('')
+  const [copied, setCopied] = useState(false)
+  /** Rückfrage, bevor eine unklare Mail als „glutenfrei“ übernommen wird */
+  const [confirmYes, setConfirmYes] = useState(false)
   // Nach dem Auslesen zum Ergebnis scrollen (auf dem Handy sonst außerhalb des Bildschirms)
   const result = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -133,11 +137,13 @@ export function EmailImport({ onSaved }: { onSaved: (p: Product, notice?: string
     setAnalysis(a)
     setRows(withCandidates)
     setCompany(a.manufacturer)
-    setDomain(a.domain ?? '')
+    // Von Hand eingetragene Hersteller-Adresse geht vor (eingefügter Text enthält oft keinen Absender)
+    const manual = mail ? '' : manualEmail.trim()
+    setDomain((manual && contactDomain(manual)) || a.domain || '')
     setDate(a.date ?? today())
     setMailNote(`E-Mail${p.subject ? ` „${p.subject}“` : ''}${p.fromName ?? a.contactName ? ` von ${p.fromName ?? a.contactName}` : ''}`)
     setContactName(a.contactName)
-    setContactEmail(a.contactEmail)
+    setContactEmail(manual || a.contactEmail)
     setContact(a.contactExtra)
     setReading(false)
   }
@@ -177,8 +183,8 @@ export function EmailImport({ onSaved }: { onSaved: (p: Product, notice?: string
   const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)))
   const chosen = rows.filter((r) => r.include)
   const canSave = chosen.length > 0 && chosen.every((r) => r.target !== 'new' || r.name.trim())
-  const compact = rows.length >= COMPACT_FROM
-  const confirmedCount = chosen.filter((r) => r.positive).length
+  // Der Speichern-Knopf erscheint erst, wenn nichts mehr fehlt (bei einem Produkt auch keine offene Aussage)
+  const ready = canSave && !(rows.length === 1 && rows[0].unclear)
 
   async function save() {
     setBusy(true)
@@ -238,18 +244,34 @@ export function EmailImport({ onSaved }: { onSaved: (p: Product, notice?: string
     }
   }
 
-  /** Eingabe der Mail: vor dem Auslesen oben, danach als „Ausgelesene E-Mail“ ganz unten. */
+  /** Eingabe der Mail: vor dem Auslesen in Abschnitt 2, danach als „Ausgelesene E-Mail“ ganz unten. */
   const input = (
     <div className="stack" data-section="mail-input">
-      {analysis ? <h3>Ausgelesene E-Mail</h3> : inbox?.ready && <p className="muted small">Oder Text einfügen bzw. .eml-Datei hochladen:</p>}
-      <textarea rows={analysis ? 12 : 8} value={raw} onChange={(e) => setRaw(e.target.value)} placeholder="E-Mail-Text einfügen …" aria-label="E-Mail-Text" />
+      {analysis && <h4>Text der Mail neu auslesen</h4>}
+      {!analysis && (
+        <label>
+          E-Mail-Adresse des Herstellers
+          <input
+            type="email"
+            inputMode="email"
+            value={manualEmail}
+            onChange={(e) => setManualEmail(e.target.value)}
+            placeholder="z. B. service@hersteller.de"
+            autoComplete="off"
+          />
+        </label>
+      )}
+      <label>
+        {analysis ? 'Text der Mail' : 'Text der Antwort des Herstellers'}
+        <textarea rows={analysis ? 12 : 8} value={raw} onChange={(e) => setRaw(e.target.value)} placeholder="Hier den Text der E-Mail einfügen …" />
+      </label>
       <div className="photo-buttons">
         <button className={analysis ? 'photo-button secondary' : 'photo-button'} type="button" onClick={() => read(raw, fromInbox)} disabled={!raw.trim() || reading}>
           <MailIcon /> {reading ? 'Lese E-Mail …' : analysis ? 'Erneut auslesen' : 'E-Mail auslesen'}
         </button>
         {!analysis && (
           <label className="photo-button secondary">
-            <ImageUpIcon /> Datei hochladen
+            <ImageUpIcon /> Mail als Datei wählen
             <input type="file" accept=".eml,.txt,message/rfc822,text/plain" onChange={onFile} hidden />
           </label>
         )}
@@ -257,44 +279,67 @@ export function EmailImport({ onSaved }: { onSaved: (p: Product, notice?: string
     </div>
   )
 
+  async function copyAddress() {
+    try {
+      await navigator.clipboard.writeText(INBOUND_ADDRESS)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2500)
+    } catch {
+      // Kopieren nicht erlaubt – die Adresse steht sichtbar da
+    }
+  }
+
   const warning = fromInbox ? authWarning(fromInbox.authentication ?? {}) : null
+  const withInbox = inbox?.ready === true
   return (
     <div className="page stack" data-page="email-import">
-      <div className="stack">
-        <h1>E-Mail vom Hersteller</h1>
-        {!analysis &&
-          (inbox?.ready ? (
-            <p className="muted">
-              Leite Antworten von Herstellern oder Händlern an <strong>{INBOUND_ADDRESS}</strong> weiter – von der Adresse, mit der du
-              hier angemeldet bist. Sie erscheinen dann hier zur Prüfung.
-            </p>
-          ) : (
-            <p className="muted">Füge die Antwort ein oder lade eine .eml-Datei hoch – danach prüfst du das Erkannte.</p>
-          ))}
-      </div>
+      {!analysis && <h1>Via E-Mail verifizieren</h1>}
 
-      {inbox?.ready && !analysis && (
-        <div className="card stack" data-section="inbox">
-          <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
+      {!analysis && withInbox && (
+        <div className="card stack" data-section="forward">
+          <h2 className="box-title">1. Herstellerbestätigung weiterleiten</h2>
+          <ol className="howto">
+            <li>Öffne in deinem E-Mail-Programm die Antwort des Herstellers.</li>
+            <li>Tippe auf „Weiterleiten“.</li>
+            <li>
+              Als Empfänger eintragen:
+              <span className="inbound-address">
+                {INBOUND_ADDRESS.split('@')[0]}
+                <wbr />@{INBOUND_ADDRESS.split('@')[1]}
+              </span>
+            </li>
+            <li>Senden. Danach hier auf „Neue Mails abrufen“ tippen.</li>
+          </ol>
+          <p className="notice-box warn">
+            <strong>Wichtig:</strong> von deiner Adresse {userEmail ? <strong>{userEmail}</strong> : 'mit der du hier angemeldet bist'} weiterleiten – sonst kommt die Mail nicht an.
+          </p>
+          <a className="button" href="/wheatshield.vcf" download="Wheat Shield.vcf">
+            <UserPlusIcon /> Wheat-Shield-Adresse zu den Kontakten hinzufügen
+          </a>
+          <button type="button" className="text-button" onClick={() => void copyAddress()}>
+            <CopyIcon /> {copied ? 'Adresse kopiert' : 'Adresse kopieren'}
+          </button>
+
+          <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
             <h3>Posteingang{inbox.mails.length ? ` (${inbox.mails.length})` : ''}</h3>
-            <button type="button" className="secondary" onClick={() => void loadInbox()} disabled={loadingInbox} style={{ flex: '0 0 auto' }}>
-              {loadingInbox ? 'Lade …' : 'Aktualisieren'}
+            <button type="button" onClick={() => void loadInbox()} disabled={loadingInbox} style={{ flex: '0 0 auto' }}>
+              {loadingInbox ? 'Lade …' : 'Neue Mails abrufen'}
             </button>
           </div>
-          {inbox.mails.length === 0 && <p className="muted small">Keine neuen weitergeleiteten Mails.</p>}
+          {inbox.mails.length === 0 && <p className="small">Noch keine weitergeleiteten Mails.</p>}
           {inbox.mails.map((m) => (
-            <div key={m.id} className="stack" style={{ gap: 6 }}>
+            <div key={m.id} className="stack inbox-mail" style={{ gap: 6 }}>
               <strong>{m.subject || '(ohne Betreff)'}</strong>
-              <span className="muted small">
-                {formatDate(m.received_at)} · weitergeleitet von {m.forwarded_by_email}
+              <span className="small">
+                {formatDate(m.received_at)}
                 {m.attachments?.length ? ` · ${m.attachments.length} Anhang${m.attachments.length > 1 ? 'e' : ''}` : ''}
               </span>
               <div className="photo-buttons">
                 <button className="photo-button" type="button" onClick={() => openMail(m)} disabled={reading || busy}>
-                  <MailIcon /> {reading && fromInbox?.id === m.id ? 'Lese …' : 'Prüfen'}
+                  <MailIcon /> {reading && fromInbox?.id === m.id ? 'Lese …' : 'Öffnen'}
                 </button>
                 <button className="photo-button secondary" type="button" onClick={() => discard(m)} disabled={reading || busy}>
-                  Verwerfen
+                  Löschen
                 </button>
               </div>
             </div>
@@ -302,7 +347,23 @@ export function EmailImport({ onSaved }: { onSaved: (p: Product, notice?: string
         </div>
       )}
 
-      {!analysis && input}
+      {!analysis && withInbox && <p className="or-divider">– oder –</p>}
+
+      {!analysis && (
+        <div className="card stack" data-section="manual">
+          <h2 className="box-title">{withInbox ? '2. ' : ''}Hersteller-E-Mail manuell hinzufügen</h2>
+          {withInbox && !manualOpen ? (
+            <>
+              <p className="small">Wenn du die Mail nicht weiterleiten kannst, kannst du ihren Text auch einfügen.</p>
+              <button type="button" onClick={() => setManualOpen(true)}>
+                Text der Mail einfügen
+              </button>
+            </>
+          ) : (
+            input
+          )}
+        </div>
+      )}
 
       {!analysis && error && (
         <p className="error" role="alert">
@@ -326,81 +387,110 @@ export function EmailImport({ onSaved }: { onSaved: (p: Product, notice?: string
       )}
 
       {analysis && (
-        <div className="card stack" ref={result} data-section="recognized">
-          <h3>Erkannt</h3>
+        <div className="stack" ref={result} data-section="recognized">
+          <h1>Antwort des Herstellers prüfen</h1>
           {fromInbox && (
             <p className="muted small">
-              {fromInbox.subject ? `„${fromInbox.subject}“ · ` : ''}weitergeleitet von {fromInbox.forwarded_by_email} am {formatDate(fromInbox.received_at)}
-              {fromInbox.attachments?.length
-                ? ` · Anhänge (noch nicht ausgewertet): ${fromInbox.attachments.map((a) => a.filename ?? 'ohne Namen').join(', ')}`
-                : ''}
+              {fromInbox.subject ? `„${fromInbox.subject}“ · ` : ''}weitergeleitet am {formatDate(fromInbox.received_at)}
+              {fromInbox.attachments?.length ? ` · Anhänge (noch nicht ausgewertet): ${fromInbox.attachments.map((a) => a.filename ?? 'ohne Namen').join(', ')}` : ''}
             </p>
           )}
           {warning && <p className="notice-box warn">{warning}</p>}
-          {analysis.source === 'regeln' && (
-            <p className="muted small">
-              Ohne KI ausgewertet{analysis.aiError ? ` (${analysis.aiError})` : ''} – es wird nur ein Produkt erkannt. Weitere bitte unten hinzufügen.
+
+          <div className="card stack recognized-summary">
+            <p className="lead">
+              <strong>{company || 'Der Hersteller'}</strong> schreibt{date ? ` am ${formatDate(date)}` : ''}:
             </p>
-          )}
-
-          <h4>Hersteller / Händler</h4>
-          <label>
-            Firma
-            <input value={company} onChange={(e) => setCompany(e.target.value)} autoComplete="off" />
-          </label>
-          <div className="row">
-            <label>
-              Domain
-              <input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="beispiel.de" autoComplete="off" inputMode="url" />
-            </label>
-            <label>
-              Antwort vom
-              <input type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
-            </label>
-          </div>
-          <label>
-            E-Mail für Rückfragen
-            <input type="email" inputMode="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} autoComplete="off" />
-          </label>
-          <label>
-            Ansprechpartner
-            <input value={contactName} onChange={(e) => setContactName(e.target.value)} autoComplete="off" />
-          </label>
-          <label>
-            Weitere Angaben (Funktion, Telefon, Website)
-            <input value={contact} onChange={(e) => setContact(e.target.value)} autoComplete="off" />
-          </label>
-          {!analysis.date && <p className="muted small">Kein Datum in der Mail gefunden – heutiges Datum eingesetzt.</p>}
-
-          <h4>
-            {rows.length === 1 ? 'Produkt' : `${rows.length} Produkte`}
-            {rows.length > 1 && (
-              <span className="muted small" style={{ fontWeight: 400 }}>
-                {' '}
-                · {chosen.length} ausgewählt, davon {confirmedCount} glutenfrei bestätigt
-              </span>
+            {rows.length === 1 ? (
+              <p className="lead">
+                <strong>{rows[0].name || 'Das Produkt'}</strong>{' '}
+                {rows[0].unclear ? (
+                  <span>– keine eindeutige Aussage zu Gluten.</span>
+                ) : rows[0].positive ? (
+                  <span className="icon-green">ist glutenfrei.</span>
+                ) : (
+                  <span className="error">ist nicht sicher glutenfrei.</span>
+                )}
+              </p>
+            ) : (
+              <p className="lead">
+                <strong>{rows.length} Produkte</strong>, davon {rows.filter((r) => r.positive).length} glutenfrei bestätigt.
+              </p>
             )}
-          </h4>
-          {analysis.wholeRange && (
-            <p className="notice-box">
-              <strong>Aussage zum ganzen Sortiment:</strong> „{analysis.wholeRange}“
-            </p>
-          )}
-          {compact && (
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={chosen.length === rows.length}
-                onChange={(e) => setRows((rs) => rs.map((r) => ({ ...r, include: e.target.checked })))}
-              />
-              Alle auswählen
-            </label>
-          )}
+            {rows.length === 1 && rows[0].quote && <p className="notice-box">„{rows[0].quote}“</p>}
+            {analysis.wholeRange && (
+              <p className="notice-box">
+                <strong>Für das ganze Sortiment:</strong> „{analysis.wholeRange}“
+              </p>
+            )}
+            {rows.length === 1 && !rows[0].name.trim() && rows[0].target === 'new' && (
+              <label>
+                Welches Produkt? (z. B. Bio Haferflocken)
+                <input value={rows[0].name} onChange={(e) => update(rows[0].key, { name: e.target.value })} />
+              </label>
+            )}
+            {rows.length === 1 && rows[0].unclear && (
+              <div className="stack">
+                <p className="small">Lies bitte selbst nach – hier ist der Text der Mail:</p>
+                <pre className="mail-text mail-inline">{analysis.parsed.body || raw}</pre>
+                <p className="lead">
+                  <strong>Was schreibt der Hersteller?</strong>
+                </p>
+                {confirmYes ? (
+                  <div className="card stack" role="alertdialog" aria-label="Glutenfrei bestätigen">
+                    <p className="lead">Steht in der Mail ausdrücklich „glutenfrei“?</p>
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() => {
+                        setConfirmYes(false)
+                        update(rows[0].key, { positive: true, unclear: false, decided: true })
+                      }}
+                    >
+                      Ja
+                    </button>
+                    <button type="button" onClick={() => setConfirmYes(false)}>
+                      Nein, nochmal lesen
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <button type="button" onClick={() => setConfirmYes(true)}>
+                      Ist glutenfrei
+                    </button>
+                    <button type="button" onClick={() => update(rows[0].key, { positive: false, unclear: false, decided: true })}>
+                      Nicht bestätigt oder Spuren möglich
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+            {rows.length === 1 && rows[0].decided && (
+              <p className="lead">
+                Du hast gewählt: <strong>{rows[0].positive ? 'Ist glutenfrei' : 'Nicht bestätigt oder Spuren möglich'}</strong>{' '}
+                <button type="button" className="text-button" onClick={() => update(rows[0].key, { unclear: true, decided: false })}>
+                  Ändern
+                </button>
+              </p>
+            )}
+            {rows.length === 1 && rows[0].target !== 'new' && (
+              <p className="small">Wird beim vorhandenen Eintrag „{rows[0].candidates.find((c) => c.id === rows[0].target)?.name}“ ergänzt.</p>
+            )}
+            {(domain || contactEmail) && (
+              <p className="small">
+                Kontakt für Rückfragen: {[domain, contactEmail].filter(Boolean).join(' · ')}
+              </p>
+            )}
+          </div>
 
-          {rows.map((r, i) =>
-            compact && !r.open ? (
-              <div key={r.key} className="row" data-product-row style={{ alignItems: 'center', borderTop: '1px solid var(--ws-border)', paddingTop: 8 }}>
-                <label className="checkbox" style={{ flex: 1 }}>
+          {rows.length > 1 && (
+            <div className="card stack">
+              <label className="checkbox">
+                <input type="checkbox" checked={chosen.length === rows.length} onChange={(e) => setRows((rs) => rs.map((r) => ({ ...r, include: e.target.checked })))} />
+                Alle auswählen
+              </label>
+              {rows.map((r) => (
+                <label key={r.key} className="checkbox" data-product-row style={{ borderTop: '1px solid var(--ws-border)', paddingTop: 8 }}>
                   <input type="checkbox" checked={r.include} onChange={(e) => update(r.key, { include: e.target.checked })} />
                   <span>
                     {r.name || 'Unbenannt'}
@@ -411,109 +501,123 @@ export function EmailImport({ onSaved }: { onSaved: (p: Product, notice?: string
                     </span>
                   </span>
                 </label>
-                <button type="button" className="secondary" style={{ flex: '0 0 auto' }} onClick={() => update(r.key, { open: true })}>
-                  Bearbeiten
-                </button>
-              </div>
-            ) : (
-              <div
-                key={r.key}
-                className="stack"
-                data-product-row
-                style={{ borderTop: i || compact ? '1px solid var(--ws-border)' : undefined, paddingTop: i || compact ? 12 : 0 }}
-              >
-                {rows.length > 1 && (
-                  <label className="checkbox">
-                    <input type="checkbox" checked={r.include} onChange={(e) => update(r.key, { include: e.target.checked })} />
-                    <strong>{r.name || `Produkt ${i + 1}`} übernehmen</strong>
-                  </label>
-                )}
-                {r.include && (
-                  <>
-                    {r.unclear && (
-                      <p className="notice-box warn">Zu diesem Produkt steht keine eindeutige Aussage zu Gluten in der Mail. Bitte das Ergebnis selbst wählen.</p>
-                    )}
-                    {r.quote && <p className="notice-box">„{r.quote}“</p>}
-                    <label>
-                      Produkt
-                      <input value={r.name} onChange={(e) => update(r.key, { name: e.target.value })} />
-                    </label>
-                    <div className="row">
-                      <label>
-                        Marke
-                        <input value={r.brand} onChange={(e) => update(r.key, { brand: e.target.value })} />
-                      </label>
-                      <label>
-                        Barcode
-                        <input inputMode="numeric" value={r.barcode} onChange={(e) => update(r.key, { barcode: e.target.value.replace(/\D/g, '') })} />
-                      </label>
-                    </div>
-                    <div className="row">
-                      <label>
-                        Ergebnis
-                        <select value={r.positive ? 'yes' : 'no'} onChange={(e) => update(r.key, { positive: e.target.value === 'yes', unclear: false })}>
-                          <option value="yes">Glutenfrei bestätigt</option>
-                          <option value="no">Nicht bestätigt / Spuren möglich</option>
-                        </select>
-                      </label>
-                      <label>
-                        In der Datenbank
-                        <select value={r.target} onChange={(e) => update(r.key, { target: e.target.value })}>
-                          {r.candidates.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              Zu: {p.name ?? 'Unbenannt'}
-                              {p.brand ? ` (${p.brand})` : ''}
-                            </option>
-                          ))}
-                          <option value="new">Neues Produkt anlegen</option>
-                        </select>
-                      </label>
-                    </div>
-                    {r.candidates.find((p) => p.id === r.target) && (
-                      <p className="small">
-                        Bisher: <StatusBadge status={r.candidates.find((p) => p.id === r.target)!.status} />
-                      </p>
-                    )}
-                  </>
-                )}
-                {compact && (
-                  <button type="button" className="secondary" onClick={() => update(r.key, { open: false })}>
-                    Zuklappen
-                  </button>
-                )}
-              </div>
-            ),
+              ))}
+            </div>
           )}
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => setRows((rs) => [...rs, { ...toRow({ name: '', brand: company, barcode: '', verdict: 'yes', quote: null }), open: true }])}
-          >
-            Weiteres Produkt hinzufügen
-          </button>
 
-          <label>
-            Notiz
-            <textarea rows={2} value={mailNote} onChange={(e) => setMailNote(e.target.value)} />
-          </label>
-          <button className="primary" onClick={save} disabled={busy || !canSave}>
+          {ready && (
+          <button className="primary" onClick={save} disabled={busy}>
             <CheckIcon />{' '}
             {busy
               ? stage === 'lookup'
                 ? 'Suche Zutaten und Foto beim Hersteller …'
                 : 'Speichere …'
               : chosen.length > 1
-                ? `${chosen.length} Produkte mit Bestätigung speichern`
-                : 'Mit Bestätigung speichern'}
+                ? `Stimmt – ${chosen.length} Produkte speichern`
+                : 'Stimmt – speichern'}
           </button>
+          )}
           {error && <p className="error">{error}</p>}
-          <button type="button" className="secondary" onClick={close} disabled={busy}>
-            Abbrechen
+          <button type="button" onClick={close} disabled={busy}>
+            Nicht speichern
           </button>
+          <details className="card details-card">
+            <summary>Ganze E-Mail anzeigen</summary>
+            <pre className="mail-text">{analysis.parsed.body || raw}</pre>
+          </details>
+
+          <details className="card details-card">
+            <summary>Angaben ändern</summary>
+            <div className="stack" style={{ marginTop: 12 }}>
+              {analysis.source === 'regeln' && (
+                <p className="small">Automatische Auswertung nicht verfügbar – bitte selbst prüfen. Weitere Produkte unten hinzufügen.</p>
+              )}
+              <h4>Hersteller / Händler</h4>
+              <label>
+                Firma
+                <input value={company} onChange={(e) => setCompany(e.target.value)} autoComplete="off" />
+              </label>
+              <label>
+                Internetseite des Herstellers
+                <input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="beispiel.de" autoComplete="off" inputMode="url" />
+              </label>
+              <label>
+                E-Mail für Rückfragen
+                <input type="email" inputMode="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} autoComplete="off" />
+              </label>
+              <label>
+                Datum der Antwort
+                <input type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
+              </label>
+              {!analysis.date && <p className="muted small">Kein Datum in der Mail gefunden – heutiges Datum eingesetzt.</p>}
+              <label>
+                Ansprechpartner
+                <input value={contactName} onChange={(e) => setContactName(e.target.value)} autoComplete="off" />
+              </label>
+              <label>
+                Weitere Angaben (Funktion, Telefon)
+                <input value={contact} onChange={(e) => setContact(e.target.value)} autoComplete="off" />
+              </label>
+
+              {rows.map((r, i) => (
+                <div key={r.key} className="stack" style={{ borderTop: '1px solid var(--ws-border)', paddingTop: 12 }}>
+                  <h4>{rows.length > 1 ? `Produkt ${i + 1}` : 'Produkt'}</h4>
+                  {r.quote && rows.length > 1 && <p className="notice-box">„{r.quote}“</p>}
+                  <label>
+                    Produkt
+                    <input value={r.name} onChange={(e) => update(r.key, { name: e.target.value })} />
+                  </label>
+                  <div className="row">
+                    <label>
+                      Marke
+                      <input value={r.brand} onChange={(e) => update(r.key, { brand: e.target.value })} />
+                    </label>
+                    <label>
+                      Barcode
+                      <input inputMode="numeric" value={r.barcode} onChange={(e) => update(r.key, { barcode: e.target.value.replace(/\D/g, '') })} />
+                    </label>
+                  </div>
+                  <label>
+                    Ergebnis
+                    <select value={r.positive ? 'yes' : 'no'} onChange={(e) => update(r.key, { positive: e.target.value === 'yes', unclear: false, decided: r.unclear || r.decided })}>
+                      <option value="yes">Glutenfrei bestätigt</option>
+                      <option value="no">Nicht bestätigt / Spuren möglich</option>
+                    </select>
+                  </label>
+                  {r.candidates.length > 0 && (
+                    <label>
+                      Ist das ein Produkt aus der Datenbank?
+                      <select value={r.target} onChange={(e) => update(r.key, { target: e.target.value })}>
+                        {r.candidates.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            Ja: {p.name ?? 'Unbenannt'}
+                            {p.brand ? ` (${p.brand})` : ''}
+                          </option>
+                        ))}
+                        <option value="new">Nein, neu anlegen</option>
+                      </select>
+                    </label>
+                  )}
+                  {r.candidates.find((p) => p.id === r.target) && (
+                    <p className="small">
+                      Bisher: <StatusBadge status={r.candidates.find((p) => p.id === r.target)!.status} />
+                    </p>
+                  )}
+                </div>
+              ))}
+              <button type="button" onClick={() => setRows((rs) => [...rs, toRow({ name: '', brand: company, barcode: '', verdict: 'yes', quote: null })])}>
+                Weiteres Produkt hinzufügen
+              </button>
+              <label>
+                Notiz
+                <textarea rows={2} value={mailNote} onChange={(e) => setMailNote(e.target.value)} />
+              </label>
+              {input}
+            </div>
+          </details>
         </div>
       )}
 
-      {analysis && input}
     </div>
   )
 }

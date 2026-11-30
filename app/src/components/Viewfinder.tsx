@@ -18,12 +18,23 @@ const remembered = () => {
  * erlaubt wurde; sonst erklärt eine kurze Karte, wofür sie gebraucht wird (erst erklären, dann fragen).
  * Bei Ablehnung bleiben Eintippen und Galerie nutzbar.
  */
-export function Viewfinder({ onCode, paused }: { onCode: (code: string) => void; paused?: boolean }) {
+export function Viewfinder({
+  onCode,
+  paused,
+  onUnavailable,
+}: {
+  onCode: (code: string) => void
+  paused?: boolean
+  /** Kamera abgelehnt oder nicht vorhanden – der Aufrufer bietet dann das Eintippen an */
+  onUnavailable?: () => void
+}) {
   const video = useRef<HTMLVideoElement>(null)
   const [wanted, setWanted] = useState(remembered())
   const [state, setState] = useState<State>(remembered() ? 'starting' : 'idle')
   const onCodeRef = useRef(onCode)
   onCodeRef.current = onCode
+  const onUnavailableRef = useRef(onUnavailable)
+  onUnavailableRef.current = onUnavailable
 
   useEffect(() => {
     if (!wanted || paused || !video.current) return
@@ -44,7 +55,11 @@ export function Viewfinder({ onCode, paused }: { onCode: (code: string) => void;
         }
         setState((cur) => (cur === 'starting' ? 'live' : cur))
       })
-      .catch((e: DOMException) => !cancelled && setState(e.name === 'NotAllowedError' ? 'denied' : 'unavailable'))
+      .catch((e: DOMException) => {
+        if (cancelled) return
+        setState(e.name === 'NotAllowedError' ? 'denied' : 'unavailable')
+        onUnavailableRef.current?.()
+      })
     return () => {
       cancelled = true
       stop?.()
@@ -55,7 +70,7 @@ export function Viewfinder({ onCode, paused }: { onCode: (code: string) => void;
     return (
       <div className="viewfinder viewfinder-info">
         <CameraIcon size={32} />
-        <p>Für den Barcode-Scan braucht Wheat Shield deine Kamera. Das Bild bleibt auf deinem Gerät.</p>
+        <p>Für den Barcode brauchen wir kurz deine Kamera. Das Bild bleibt auf deinem Gerät.</p>
         <button type="button" className="primary" onClick={() => {
             setState('starting')
             setWanted(true)
@@ -70,8 +85,8 @@ export function Viewfinder({ onCode, paused }: { onCode: (code: string) => void;
         <CameraIcon size={32} />
         <p>
           {state === 'denied'
-            ? 'Kamera nicht erlaubt. Du kannst den Barcode unten eintippen oder ein Foto hochladen.'
-            : 'Keine Kamera gefunden. Du kannst den Barcode unten eintippen oder ein Foto hochladen.'}
+            ? 'Die Kamera ist aus. Tippe die Zahlen unter dem Barcode unten ein – oder tippe auf „Kein Barcode auf der Packung“.'
+            : 'Keine Kamera gefunden. Tippe die Zahlen unter dem Barcode unten ein – oder tippe auf „Kein Barcode auf der Packung“.'}
         </p>
       </div>
     )
@@ -91,8 +106,8 @@ export function Viewfinder({ onCode, paused }: { onCode: (code: string) => void;
           <span className="scan-line" />
         )}
       </div>
-      <p className="muted small" role="status">
-        {state === 'starting' ? 'Kamera startet …' : 'Barcode in den Rahmen halten'}
+      <p className="viewfinder-hint" role="status">
+        {state === 'starting' ? 'Kamera startet …' : 'Halte den Barcode in den goldenen Rahmen.'}
       </p>
     </div>
   )

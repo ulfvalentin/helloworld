@@ -4,9 +4,10 @@ import { AccountMenu } from './components/AccountMenu'
 import { Login } from './components/Login'
 import { LogoHorizontal, LogoStacked } from './components/Logo'
 import { ProductDetail } from './components/ProductDetail'
-import { DatabaseIcon, MailIcon, ScanLineIcon } from './components/icons'
+import { Home } from './components/Home'
+import { DatabaseIcon, HouseIcon, MailIcon, ScanLineIcon } from './components/icons'
 import { ProductList } from './components/ProductList'
-import { Scanner } from './components/Scanner'
+import { CheckWizard } from './features/check-wizard/CheckWizard'
 import { EmailImport } from './features/email-import'
 import { FeedbackPage } from './features/feedback'
 import { ScanPage } from './features/scan-page'
@@ -18,19 +19,50 @@ import { useScanFlow } from './lib/useScanFlow'
 import type { Draft, Product } from './types'
 
 type View =
+  | { kind: 'home' }
   | { kind: 'scan' }
   | { kind: 'draft'; draft: Draft; id: number }
   | { kind: 'list' }
   | { kind: 'email' }
   | { kind: 'feedback'; from: string }
-  | { kind: 'product'; product: Product; notice?: string | null }
+  | { kind: 'product'; product: Product; notice?: string | null; from?: 'scan' }
 
 export default function App() {
-  const [view, setView] = useState<View>({ kind: 'scan' })
+  const [view, setView] = useState<View>({ kind: 'home' })
   const [session, setSession] = useState<Session | null | undefined>(supabase ? undefined : null)
   // `id` setzt die Scan-Seite bei einer neuen Prüfung zurück (z. B. nach weiteren Fotos)
   const draftId = useRef(0)
-  const scan = useScanFlow((draft) => setView({ kind: 'draft', draft, id: ++draftId.current }))
+  // Ergebnis nur anzeigen, wenn man noch beim Prüfen ist; sonst wartet es am Reiter „Prüfen“ (kein ungefragter Sprung)
+  const viewRef = useRef(view)
+  viewRef.current = view
+  const [pending, setPending] = useState<Draft | null>(null)
+  const scan = useScanFlow((draft) => {
+    if (viewRef.current.kind === 'scan') setView({ kind: 'draft', draft, id: ++draftId.current })
+    else setPending(draft)
+  })
+  const [wizardKey, setWizardKey] = useState(0)
+  /** Zuletzt mit „Speichern – nächstes Produkt“ gespeichert: Schritt 1 bestätigt es sichtbar */
+  const [lastSaved, setLastSaved] = useState<Product | null>(null)
+  const [confirmRestart, setConfirmRestart] = useState(false)
+
+  function openScan() {
+    if (pending) {
+      setView({ kind: 'draft', draft: pending, id: ++draftId.current })
+      setPending(null)
+      return
+    }
+    // Erneuter Tipp auf „Prüfen“ während einer Prüfung: neu anfangen, aber nur nach Rückfrage
+    if (view.kind === 'scan' && (scan.files.length > 0 || scan.barcode)) {
+      setConfirmRestart(true)
+      return
+    }
+    // Nichts zu verlieren: einfach wieder bei Schritt 1 beginnen
+    if (view.kind === 'scan') {
+      setWizardKey((k) => k + 1)
+      return
+    }
+    setView({ kind: 'scan' })
+  }
 
   useEffect(() => {
     if (!supabase) return
@@ -40,7 +72,7 @@ export default function App() {
   }, [])
 
   const needsLogin = supabase && session === null
-  const tab = view.kind === 'feedback' ? null : view.kind === 'list' || view.kind === 'product' ? 'list' : view.kind === 'email' ? 'email' : 'scan'
+  const tab = view.kind === 'feedback' ? null : view.kind === 'home' ? 'home' : view.kind === 'list' || view.kind === 'product' ? 'list' : view.kind === 'email' ? 'email' : 'scan'
 
   return (
     <div className="app">
@@ -74,8 +106,16 @@ export default function App() {
           </div>
         ) : needsLogin ? (
           <Login />
+        ) : view.kind === 'home' ? (
+          <Home onOpen={(kind) => (kind === 'scan' ? openScan() : setView({ kind }))} />
         ) : view.kind === 'scan' ? (
-          <Scanner scan={scan} />
+          <CheckWizard
+            key={wizardKey}
+            scan={scan}
+            saved={lastSaved}
+            onDismissSaved={() => setLastSaved(null)}
+            onOpenProduct={(product) => setView({ kind: 'product', product, from: 'scan' })}
+          />
         ) : view.kind === 'draft' ? (
           <ScanPage
             key={view.id}
@@ -84,12 +124,20 @@ export default function App() {
             steps={scan.steps}
             checkError={scan.error}
             onSaved={(product) => setView({ kind: 'product', product })}
-            onCancel={() => setView({ kind: 'scan' })}
+            onSavedNext={
+              view.draft.context.edit
+                ? undefined
+                : (product) => {
+                    setLastSaved(product)
+                    setView({ kind: 'scan' })
+                  }
+            }
+            onCancel={() => setView(view.draft.context.edit && view.draft.existing ? { kind: 'product', product: view.draft.existing } : { kind: 'home' })}
           />
         ) : view.kind === 'feedback' ? (
-          <FeedbackPage email={session?.user.email ?? null} page={view.from} onDone={() => setView({ kind: 'scan' })} />
+          <FeedbackPage email={session?.user.email ?? null} page={view.from} onDone={() => setView({ kind: 'home' })} />
         ) : view.kind === 'email' ? (
-          <EmailImport onSaved={(product, notice) => setView({ kind: 'product', product, notice })} />
+          <EmailImport userEmail={session?.user.email ?? null} onSaved={(product, notice) => setView({ kind: 'product', product, notice })} />
         ) : view.kind === 'list' ? (
           <ProductList onOpen={(product) => setView({ kind: 'product', product })} />
         ) : (
@@ -99,29 +147,51 @@ export default function App() {
             onRescan={() => setView({ kind: 'scan' })}
             onDeleted={() => setView({ kind: 'list' })}
             onChange={(product) => setView({ kind: 'product', product })}
-            onBack={() => setView({ kind: 'list' })}
+            onBack={() => setView({ kind: view.from === 'scan' ? 'scan' : 'list' })}
             onEdit={() => setView({ kind: 'draft', draft: draftFromProduct(view.product), id: ++draftId.current })}
           />
         )}
       </main>
+      {confirmRestart && (
+        <div className="dialog-backdrop" onClick={() => setConfirmRestart(false)}>
+          <div className="card stack dialog" role="alertdialog" aria-modal="true" aria-label="Neue Prüfung" onClick={(e) => e.stopPropagation()}>
+            <p className="lead">
+              <strong>Neue Prüfung beginnen?</strong>
+            </p>
+            <p>Die bisherigen Fotos werden verworfen.</p>
+            <button type="button" className="primary" onClick={() => setConfirmRestart(false)} autoFocus>
+              Weiter prüfen
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmRestart(false)
+                scan.reset()
+                setWizardKey((k) => k + 1)
+              }}
+            >
+              Ja, neu anfangen
+            </button>
+          </div>
+        </div>
+      )}
       {!needsLogin && (
         <nav aria-label="Hauptmenü">
-          {/* In der Scan-Ansicht startet „Prüfen“ die Auswertung, sonst führt es zurück zum Scannen */}
+          <button
+            className={tab === 'home' ? 'active' : ''}
+            aria-current={tab === 'home' ? 'page' : undefined}
+            onClick={() => setView({ kind: 'home' })}
+          >
+            <HouseIcon size={24} /> Start
+          </button>
           <button
             className={tab === 'scan' ? 'active' : ''}
             aria-current={tab === 'scan' ? 'page' : undefined}
-            aria-disabled={view.kind === 'scan' && !scan.canStart}
-            onClick={() => (view.kind === 'scan' ? scan.start() : setView({ kind: 'scan' }))}
+            onClick={openScan}
           >
             <ScanLineIcon size={24} />
-            {scan.busy ? 'Prüfe …' : 'Prüfen'}
-          </button>
-          <button
-            className={tab === 'email' ? 'active' : ''}
-            aria-current={tab === 'email' ? 'page' : undefined}
-            onClick={() => setView({ kind: 'email' })}
-          >
-            <MailIcon size={24} /> E-Mail
+            {pending ? 'Ergebnis da' : scan.busy ? 'Prüfe …' : 'Prüfen'}
+            {pending && <span className="nav-dot" aria-label="Ergebnis fertig" />}
           </button>
           <button
             className={tab === 'list' ? 'active' : ''}
@@ -129,6 +199,13 @@ export default function App() {
             onClick={() => setView({ kind: 'list' })}
           >
             <DatabaseIcon size={24} /> Datenbank
+          </button>
+          <button
+            className={tab === 'email' ? 'active' : ''}
+            aria-current={tab === 'email' ? 'page' : undefined}
+            onClick={() => setView({ kind: 'email' })}
+          >
+            <MailIcon size={24} /> E-Mail
           </button>
         </nav>
       )}
