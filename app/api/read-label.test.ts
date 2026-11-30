@@ -57,7 +57,7 @@ describe('POST /api/read-label (Gemini)', () => {
     )
     const res = await handler.fetch(post({ images: [photo] }))
     expect(res.status).toBe(200)
-    expect(f.mock.calls.some((c) => String(c[0]).includes('gemini-2.5-flash'))).toBe(true)
+    expect(f.mock.calls.some((c) => String(c[0]).includes('gemini-flash-lite-latest'))).toBe(true)
   })
 
   it('Kontingent erschöpft: 429 (App liest dann im Browser)', async () => {
@@ -79,7 +79,7 @@ describe('POST /api/read-label (Gemini)', () => {
     )
     const res = await handler.fetch(post({ images: [photo] }))
     expect(res.status).toBe(200)
-    expect((await res.json()).model).toBe('gemini-2.5-flash')
+    expect((await res.json()).model).toBe('gemini-flash-lite-latest')
     expect(f.mock.calls.filter((c) => String(c[0]).includes('generateContent'))).toHaveLength(2)
   })
 
