@@ -103,7 +103,7 @@ function geminiSchema(schema: Record<string, unknown>): Record<string, unknown> 
 const GEMINI_MODELS = () =>
   [
     ...new Set(
-      [process.env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'].filter(
+      [process.env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter(
         (m): m is string => Boolean(m),
       ),
     ),
@@ -186,7 +186,7 @@ async function diagnose(): Promise<Response> {
     .map((m) => m.name.replace(/^models\//, ''))
   // Websuche (Google-Grounding) testen: Status und Fehlermeldung je Modell, ohne Schlüssel preiszugeben
   const search: Record<string, string> = {}
-  for (const model of [process.env.GEMINI_SEARCH_MODEL, 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter((m): m is string => Boolean(m))) {
+  for (const model of [process.env.GEMINI_SEARCH_MODEL, 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter((m): m is string => Boolean(m))) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': gemini },

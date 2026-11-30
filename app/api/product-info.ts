@@ -506,7 +506,7 @@ export async function geminiSearch(query: string, ctx: Ctx, apiKey = geminiKey()
     `Finde Webseiten mit der Zutatenliste dieses Lebensmittels: "${query}". ` +
     'Bevorzuge die offizielle Seite der Marke bzw. des Herstellers, danach Online-Shops und Supermärkte (z. B. REWE). ' +
     'Antworte nur mit den vollständigen Adressen (URLs) der Produktseiten, eine pro Zeile, die beste zuerst.'
-  const models = [process.env.GEMINI_SEARCH_MODEL, 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter((m): m is string => Boolean(m))
+  const models = [process.env.GEMINI_SEARCH_MODEL, 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter((m): m is string => Boolean(m))
   for (const model of [...new Set(models)]) {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
