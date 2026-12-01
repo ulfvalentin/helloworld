@@ -6,6 +6,7 @@ import { Verdict } from '../../components/Verdict'
 import { classify, oatNote } from '../../lib/classify'
 import { lookupManufacturer } from '../../lib/manufacturer'
 import { repository } from '../../lib/repository'
+import { uploadProductPhotos } from '../../lib/photos'
 import { assembleDraft } from '../../lib/runCheck'
 import type { ProgressStep } from '../../lib/runCheck'
 import type { CheckReport, Draft, IngredientInfo, Product, ProductInput } from '../../types'
@@ -23,6 +24,7 @@ export function ScanPage({
   onSaved,
   onSavedNext,
   onCancel,
+  photos = [],
   onAddPhotos,
   steps = null,
   checkError = null,
@@ -33,6 +35,8 @@ export function ScanPage({
   onSavedNext?: (p: Product) => void
   onCancel: () => void
   /** Prüft erneut mit den bisherigen plus diesen Fotos; `carry` übernimmt die bisherigen Angaben */
+  /** Fotos dieser Prüfung – werden beim Speichern am Produkt abgelegt */
+  photos?: File[]
   onAddPhotos?: (files: File[], carry: { barcode: string | null; name: string | null; brand: string | null }) => void
   /** Fortschritt der erneuten Prüfung (`null`: keine läuft) */
   steps?: ProgressStep[] | null
@@ -133,6 +137,8 @@ export function ScanPage({
       const toSave = reliable ? input : { ...input, ingredients_text: null }
       const product = await repository.saveProduct(toSave, draft.existing?.id)
       await repository.recordScan(product.id, draft.ocrText)
+      // Alle Fotos des Scans in der Datenbank aufbewahren (Fehler dabei stoppen das Speichern nicht)
+      await uploadProductPhotos(product.id, photos).catch(() => null)
       if (next && onSavedNext) onSavedNext(product)
       else onSaved(product)
     } catch (e) {

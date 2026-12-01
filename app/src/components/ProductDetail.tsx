@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { listProductPhotos, type ProductPhoto } from '../lib/photos'
 import { completeFromManufacturer } from '../features/email-import/completeProduct'
 import { CONFIRMATION_VALID_MONTHS, classify, oatNote } from '../lib/classify'
 import { contactDomain } from '../lib/contact'
@@ -161,7 +162,39 @@ export function ProductDetail({
         <ConfirmationForm productId={product.id} onSaved={onChange} />
       </div>
 
+      <ScanPhotos productId={product.id} />
+
       <DeleteProduct product={product} onDeleted={onDeleted} />
+    </div>
+  )
+}
+
+/** Alle beim Prüfen gespeicherten Fotos des Produkts (antippen öffnet das Foto groß). */
+function ScanPhotos({ productId }: { productId: string }) {
+  const [photos, setPhotos] = useState<ProductPhoto[] | null>(null)
+  useEffect(() => {
+    let live = true
+    listProductPhotos(productId)
+      .then((p) => live && setPhotos(p))
+      .catch(() => live && setPhotos([]))
+    return () => {
+      live = false
+    }
+  }, [productId])
+  if (!photos?.length) return null
+  return (
+    <div className="card stack" aria-label="Fotos vom Scan">
+      <h3>Fotos vom Scan ({photos.length})</h3>
+      <div className="photo-grid">
+        {photos.map((p) =>
+          p.url ? (
+            <a key={p.id} href={p.url} target="_blank" rel="noreferrer">
+              <img src={p.url} alt={`Foto vom ${formatDate(p.created_at)}`} loading="lazy" />
+            </a>
+          ) : null,
+        )}
+      </div>
+      <p className="small">Zuletzt fotografiert am {formatDate(photos[0].created_at)}.</p>
     </div>
   )
 }
