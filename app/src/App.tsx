@@ -10,13 +10,14 @@ import { ProductList } from './components/ProductList'
 import { CheckWizard } from './features/check-wizard/CheckWizard'
 import { EmailImport } from './features/email-import'
 import { countNewInbox } from './features/email-import/inbox'
+import { checkAdmin, loadRules } from './lib/rules'
 import { FeedbackPage } from './features/feedback'
 import { ScanPage } from './features/scan-page'
 import { repository } from './lib/repository'
 import { supabase } from './lib/supabase'
 import { draftFromProduct } from './lib/runCheck'
 import { IS_TEST } from './lib/appEnv'
-import { useScanFlow } from './lib/useScanFlow'
+import { loadCheckModules, useScanFlow } from './lib/useScanFlow'
 import type { Draft, Product } from './types'
 
 type View =
@@ -68,7 +69,18 @@ export default function App() {
   const [confirmRestart, setConfirmRestart] = useState(false)
   /** neue, ungeöffnete Mails im Posteingang (grüner Punkt auf Start-Kachel und Reiter) */
   const [newMails, setNewMails] = useState(0)
+  const [isAdmin, setIsAdmin] = useState(false)
+  // Prüf-Module gleich beim Start laden (sonst fehlen sie nach einem Update beim ersten Prüfen)
+  useEffect(() => {
+    void loadCheckModules().catch(() => undefined)
+  }, [])
   const refreshMails = () => void countNewInbox().then(setNewMails)
+  // Admin-Rechte und Hersteller-Regeln nach der Anmeldung laden
+  useEffect(() => {
+    if (supabase && !session) return setIsAdmin(false)
+    void checkAdmin().then(setIsAdmin)
+    void loadRules()
+  }, [session])
 
   function openScan() {
     // Erneuter Tipp auf „Prüfen“ während einer Prüfung: neu anfangen, aber nur nach Rückfrage
@@ -135,7 +147,7 @@ export default function App() {
         ) : needsLogin ? (
           <Login />
         ) : view.kind === 'home' ? (
-          <Home newMails={newMails} readyChecks={readyCount} onOpen={(kind) => (kind === 'scan' ? openScan() : setView({ kind }))} />
+          <Home newMails={isAdmin ? newMails : 0} readyChecks={readyCount} onOpen={(kind) => (kind === 'scan' ? openScan() : setView({ kind }))} />
         ) : view.kind === 'scan' ? (
           <CheckWizard
             key={wizardKey}
@@ -174,11 +186,12 @@ export default function App() {
         ) : view.kind === 'feedback' ? (
           <FeedbackPage email={session?.user.email ?? null} page={view.from} onDone={() => setView({ kind: 'home' })} />
         ) : view.kind === 'email' ? (
-          <EmailImport onInboxChange={refreshMails} userEmail={session?.user.email ?? null} onSaved={(product, notice) => setView({ kind: 'product', product, notice })} />
+          <EmailImport isAdmin={isAdmin} onInboxChange={refreshMails} userEmail={session?.user.email ?? null} onSaved={(product, notice) => setView({ kind: 'product', product, notice })} />
         ) : view.kind === 'list' ? (
           <ProductList onOpen={(product) => setView({ kind: 'product', product })} />
         ) : (
           <ProductDetail
+            isAdmin={isAdmin}
             product={view.product}
             notice={view.notice}
             onRescan={() => setView({ kind: 'scan' })}
@@ -243,7 +256,7 @@ export default function App() {
             onClick={() => setView({ kind: 'email' })}
           >
             <MailIcon size={24} /> E-Mail
-            {newMails > 0 && <span className="nav-dot green" aria-label={`${newMails} neue Mails`} />}
+            {isAdmin && newMails > 0 && <span className="nav-dot green" aria-label={`${newMails} neue Mails`} />}
           </button>
         </nav>
       )}

@@ -1,3 +1,4 @@
+import { ruleFor, useRulesVersion } from '../../lib/rules'
 import { useMemo, useState } from 'react'
 import { PencilIcon, SearchIcon } from '../../components/icons'
 import { CheckProgress } from '../../components/CheckProgress'
@@ -54,16 +55,18 @@ export function ScanPage({
   const [error, setError] = useState<string | null>(null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const reliable = ingredients.trusted || edited
+  const rulesVersion = useRulesVersion()
   const result = useMemo(
     () =>
       classify({
+        manufacturerRule: ruleFor(input),
         ingredientsText: input.ingredients_text,
         labelText: input.label_text,
         certifiedLabel: input.certified_label,
         confirmations: draft.existing?.confirmations,
         ingredientsReliable: reliable,
       }),
-    [input, draft.existing, reliable],
+    [input, draft.existing, reliable, rulesVersion],
   )
   // Wurden weder Zutaten noch ein verlässlicher Text erkannt, lassen sich weitere Fotos nachreichen
   const needsMorePhotos = Boolean(onAddPhotos) && !context.edit && (!input.ingredients_text || !reliable)

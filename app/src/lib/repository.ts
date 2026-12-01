@@ -1,3 +1,4 @@
+import { ruleFor } from './rules'
 import { classify } from './classify'
 import { supabase } from './supabase'
 import type { ConfirmationInput, ManufacturerConfirmation, Product, ProductInput } from '../types'
@@ -20,6 +21,7 @@ export interface Repository {
 /** Stuft ein Produkt anhand seiner gespeicherten Daten neu ein (Bestätigungen altern!). */
 export function withStatus<T extends Omit<Product, 'status' | 'status_reasons'>>(p: T): T & Pick<Product, 'status' | 'status_reasons'> {
   const c = classify({
+        manufacturerRule: ruleFor(p),
     ingredientsText: p.ingredients_text,
     labelText: p.label_text,
     certifiedLabel: p.certified_label,

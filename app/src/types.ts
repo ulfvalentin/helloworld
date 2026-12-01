@@ -22,6 +22,8 @@ export interface ManufacturerConfirmation {
   contact_domain?: string | null
   contact: string | null
   note: string | null
+  /** Freigabe durch einen Admin; `null` = wartet (fehlt bei alter Datenbank = gilt als freigegeben) */
+  approved_at?: string | null
   created_at: string
 }
 

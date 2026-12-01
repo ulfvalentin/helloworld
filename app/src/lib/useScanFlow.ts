@@ -12,6 +12,24 @@ export type ScanFlow = ReturnType<typeof useScanFlow>
 
 const MIN_SEARCH_MS = 1500
 
+/** Nach einem Update fehlen die Programmteile der alten Version auf dem Server („Importing a module script failed“). */
+export const OUTDATED = 'Es gibt eine neue Version der App. Bitte die App neu laden – deine Fotos werden danach erneut gebraucht.'
+
+let modules: Promise<{ decodeBarcode: typeof import('./barcode').decodeBarcode; recognizeText: typeof import('./ocr').recognizeText }> | null = null
+/**
+ * Barcode-Leser und Texterkennung laden. Wird schon beim App-Start angestoßen, damit sie auch nach einem
+ * Update (neue Dateinamen auf dem Server) noch aus der geladenen Version kommen.
+ */
+export function loadCheckModules() {
+  modules ??= Promise.all([import('./barcode'), import('./ocr')])
+    .then(([b, o]) => ({ decodeBarcode: b.decodeBarcode, recognizeText: o.recognizeText }))
+    .catch((e: unknown) => {
+      modules = null
+      throw /module script|dynamically imported module|Failed to fetch/i.test(String(e)) ? new Error(OUTDATED) : e
+    })
+  return modules
+}
+
 const INITIAL: ProgressStep[] = (['datenbank', 'foto', 'hersteller', 'openfoodfacts', 'abgleich'] as const).map((id, i) => ({
   id,
   label: STEP_LABELS[id],
@@ -58,7 +76,7 @@ export function useScanFlow(onDraft: (d: Draft, jobId: number) => boolean) {
     const started = Date.now()
     try {
       // Texterkennung und Barcode-Leser sind groß – erst bei Bedarf laden.
-      const [{ decodeBarcode }, { recognizeText }] = await Promise.all([import('./barcode'), import('./ocr')])
+      const { decodeBarcode, recognizeText } = await loadCheckModules()
       const draft = await runCheck(
         {
           decodeBarcode,
