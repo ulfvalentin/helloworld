@@ -1,10 +1,11 @@
+import { ruleFor } from '../../lib/rules'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CameraIcon, CheckIcon, LoaderIcon, MinusIcon, SearchIcon, WheatIcon } from '../../components/icons'
 import { Verdict } from '../../components/Verdict'
 import { Viewfinder } from '../../components/Viewfinder'
 import { classify, oatNote } from '../../lib/classify'
 import { StatusBadge } from '../../components/StatusBadge'
-import type { CheckJob } from '../../lib/useScanFlow'
+import { type CheckJob, OUTDATED } from '../../lib/useScanFlow'
 import { repository } from '../../lib/repository'
 import type { ProgressStep, StepId } from '../../lib/runCheck'
 import type { ScanFlow } from '../../lib/useScanFlow'
@@ -170,6 +171,7 @@ function FoundProduct({ product, onNext, onOpen, onRecheck }: { product: Product
   const result = useMemo(
     () =>
       classify({
+        manufacturerRule: ruleFor(product),
         ingredientsText: product.ingredients_text,
         labelText: product.label_text,
         certifiedLabel: product.certified_label,
@@ -302,9 +304,20 @@ function Photos({
 
       {error && (
         <div className="card stack" role="alert">
-          <p>
-            <strong>Die Suche hat nicht geklappt.</strong> Bitte noch einmal versuchen.
-          </p>
+          {error === OUTDATED ? (
+            <>
+              <p>
+                <strong>Es gibt eine neue Version der App.</strong> Bitte neu laden – danach die Fotos noch einmal aufnehmen.
+              </p>
+              <button type="button" className="primary" onClick={() => window.location.reload()}>
+                App neu laden
+              </button>
+            </>
+          ) : (
+            <p>
+              <strong>Die Suche hat nicht geklappt.</strong> Bitte noch einmal versuchen.
+            </p>
+          )}
           <details className="small">
             <summary>Technische Meldung</summary>
             {error}
@@ -533,6 +546,7 @@ function JobRow({ job: j, onOpen, onRemove, onRetry }: { job: CheckJob; onOpen: 
     () =>
       j.draft
         ? classify({
+            manufacturerRule: ruleFor(j.draft.input),
             ingredientsText: j.draft.input.ingredients_text,
             labelText: j.draft.input.label_text,
             certifiedLabel: j.draft.input.certified_label,

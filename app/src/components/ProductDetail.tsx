@@ -1,3 +1,6 @@
+import { addRule, deleteRule, ruleFor, useRulesVersion } from '../lib/rules'
+import { approveConfirmation } from '../lib/approvals'
+import { hostOf } from '../lib/contact'
 import { useEffect, useMemo, useState } from 'react'
 import { listProductPhotos, type ProductPhoto } from '../lib/photos'
 import { completeFromManufacturer } from '../features/email-import/completeProduct'
@@ -19,6 +22,7 @@ export function ProductDetail({
   onRescan,
   onDeleted,
   notice,
+  isAdmin = false,
 }: {
   product: Product
   onChange: (p: Product) => void
@@ -30,17 +34,21 @@ export function ProductDetail({
   onDeleted: () => void
   /** Hinweis nach dem Speichern (z. B. was von der Herstellerseite ergänzt wurde) */
   notice?: string | null
+  /** Admins dürfen Bestätigungen freigeben und Hersteller-Regeln anlegen */
+  isAdmin?: boolean
 }) {
   // Begründung mit den gefundenen Wörtern aus den gespeicherten Angaben neu berechnen
+  const rulesVersion = useRulesVersion()
   const result = useMemo(
     () =>
       classify({
+        manufacturerRule: ruleFor(product),
         ingredientsText: product.ingredients_text,
         labelText: product.label_text,
         certifiedLabel: product.certified_label,
         confirmations: product.confirmations,
       }),
-    [product],
+    [product, rulesVersion],
   )
   const validUntil = result.confirmationValidUntil
   const age = infoAge(product)
@@ -154,6 +162,24 @@ export function ProductDetail({
                   </span>
                 )}
                 <ContactLine c={c} />
+                {c.confirms_gluten_free && c.approved_at === null && (
+                  <div className="pending-line">
+                    <span className="chip-status tone-warn">wartet auf Freigabe</span>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={async () => {
+                          await approveConfirmation(c.id).catch((e) => alert(e instanceof Error ? e.message : String(e)))
+                          const fresh = await repository.getById(product.id)
+                          if (fresh) onChange(fresh)
+                        }}
+                      >
+                        Freigeben
+                      </button>
+                    )}
+                  </div>
+                )}
                 {c.note && <div className="small">{c.note}</div>}
               </li>
             ))}
@@ -163,8 +189,94 @@ export function ProductDetail({
       </div>
 
       <ScanPhotos productId={product.id} />
+      <RuleCard product={product} isAdmin={isAdmin} />
 
       <DeleteProduct product={product} onDeleted={onDeleted} />
+    </div>
+  )
+}
+
+/**
+ * Hersteller-Regel: z. B. „Wir weisen Spuren immer aus“ (FAQ). Dann gelten alle Produkte des Herstellers ohne
+ * Spurenhinweis als sicher glutenfrei. Alle sehen eine bestehende Regel, nur Admins legen sie an oder entfernen sie.
+ */
+function RuleCard({ product, isAdmin }: { product: Product; isAdmin: boolean }) {
+  useRulesVersion()
+  const rule = ruleFor(product)
+  const [open, setOpen] = useState(false)
+  const [manufacturer, setManufacturer] = useState(product.brand ?? '')
+  const [domain, setDomain] = useState(product.contact_domain ?? (product.source_url ? (hostOf(product.source_url) ?? '') : ''))
+  const [quote, setQuote] = useState('')
+  const [source, setSource] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  if (rule)
+    return (
+      <div className="card stack" aria-label="Hersteller-Regel">
+        <h3>Regel für {rule.manufacturer}</h3>
+        <p>Der Hersteller weist Spuren immer aus. Produkte ohne Spurenhinweis gelten deshalb als sicher glutenfrei.</p>
+        {rule.quote && <p className="notice-box">„{rule.quote}“</p>}
+        {rule.source_url && (
+          <a href={rule.source_url} target="_blank" rel="noreferrer" className="site-link">
+            Quelle ansehen
+          </a>
+        )}
+        {isAdmin && (
+          <button type="button" className="text-button" onClick={() => void deleteRule(rule.id).catch((e) => setError(String(e)))}>
+            Regel entfernen
+          </button>
+        )}
+        {error && <p className="error">{error}</p>}
+      </div>
+    )
+  if (!isAdmin) return null
+  return (
+    <div className="card stack" aria-label="Hersteller-Regel anlegen">
+      <h3>Hersteller-Regel (nur Admins)</h3>
+      {!open ? (
+        <button type="button" onClick={() => setOpen(true)}>
+          Hersteller weist Spuren immer aus …
+        </button>
+      ) : (
+        <>
+          <p className="small">
+            Gilt für alle Produkte dieses Herstellers: ohne glutenhaltige Zutaten und ohne Spurenhinweis → „Sicher glutenfrei lt. Hersteller“.
+          </p>
+          <label>
+            Hersteller / Marke
+            <input value={manufacturer} onChange={(e) => setManufacturer(e.target.value)} />
+          </label>
+          <label>
+            Internetseite (Domain)
+            <input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="hersteller.de" />
+          </label>
+          <label>
+            Aussage des Herstellers (wörtlich)
+            <textarea rows={3} value={quote} onChange={(e) => setQuote(e.target.value)} placeholder="z. B. „Spuren von Allergenen kennzeichnen wir immer.“" />
+          </label>
+          <label>
+            Link zur Quelle (z. B. FAQ-Seite)
+            <input value={source} onChange={(e) => setSource(e.target.value)} inputMode="url" />
+          </label>
+          <button
+            type="button"
+            className="primary"
+            disabled={!manufacturer.trim() || !quote.trim()}
+            onClick={() =>
+              void addRule({
+                manufacturer: manufacturer.trim(),
+                domain: domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '') || null,
+                quote: quote.trim(),
+                source_url: source.trim() || null,
+              })
+                .then(() => setOpen(false))
+                .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+            }
+          >
+            Regel speichern
+          </button>
+          {error && <p className="error">{error}</p>}
+        </>
+      )}
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { contactDomain } from '../../lib/contact'
 import { lookupManufacturer } from '../../lib/manufacturer'
 import { repository } from '../../lib/repository'
+import { approveConfirmation, listPending, type PendingConfirmation } from '../../lib/approvals'
 import { EMPTY_INPUT } from '../../lib/runCheck'
 import type { Product } from '../../types'
 import { analyzeEmail, type EmailAnalysis, type MailProduct } from './analyzeEmail'
@@ -45,6 +46,55 @@ function senderOf(m: InboxMail): string {
   } catch {
     return 'Unbekannter Absender'
   }
+}
+
+/** Admins: Herstellerbestätigungen, die auf Freigabe warten. */
+function PendingApprovals({ onOpen }: { onOpen: (p: Product) => void }) {
+  const [list, setList] = useState<PendingConfirmation[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const load = () => void listPending().then(setList)
+  useEffect(load, [])
+  if (!list?.length) return null
+  return (
+    <div className="card stack" data-section="approvals">
+      <h2 className="box-title">Zur Freigabe ({list.length})</h2>
+      <p className="small">Erst nach der Freigabe gilt ein Produkt als „Sicher glutenfrei lt. Hersteller“.</p>
+      <ul className="inbox-list">
+        {list.map((c) => (
+          <li key={c.id} className="approval-row">
+            <span className="inbox-text">
+              <strong>{[c.product?.name, c.product?.brand].filter(Boolean).join(' · ') || 'Produkt'}</strong>
+              <small>
+                Bestätigt am {c.confirmed_at}
+                {c.contact_name || c.contact_email ? ` von ${c.contact_name ?? c.contact_email}` : ''}
+              </small>
+              {c.note && <small>{c.note}</small>}
+            </span>
+            <div className="row">
+              <button
+                type="button"
+                className="primary"
+                onClick={() =>
+                  void approveConfirmation(c.id)
+                    .then(load)
+                    .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+                }
+              >
+                Freigeben
+              </button>
+              <button
+                type="button"
+                onClick={() => void repository.getById(c.product_id).then((p) => p && onOpen(p))}
+              >
+                Ansehen
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="error">{error}</p>}
+    </div>
+  )
 }
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -92,11 +142,14 @@ export function EmailImport({
   onSaved,
   userEmail = null,
   onInboxChange,
+  isAdmin = false,
 }: {
   onSaved: (p: Product, notice?: string) => void
   userEmail?: string | null
   /** Posteingang hat sich geändert (Punkt auf der Startseite neu zählen) */
   onInboxChange?: () => void
+  /** Nur Admins sehen den Posteingang und geben Bestätigungen frei */
+  isAdmin?: boolean
 }) {
   const [raw, setRaw] = useState('')
   const [inbox, setInbox] = useState<{ ready: boolean; mails: InboxMail[] } | null>(null)
@@ -324,11 +377,14 @@ export function EmailImport({
 
   const warning = fromInbox ? authWarning(fromInbox.authentication ?? {}) : null
   const withInbox = inbox?.ready === true
+  const showInbox = withInbox && isAdmin
   return (
     <div className="page stack" data-page="email-import">
       {!analysis && <h1>Via E-Mail verifizieren</h1>}
 
-      {!analysis && withInbox && (
+      {!analysis && isAdmin && <PendingApprovals onOpen={onSaved} />}
+
+      {!analysis && showInbox && (
         <div className="card stack" data-section="inbox">
           <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
             <h2 className="box-title">Posteingang</h2>
@@ -385,6 +441,7 @@ export function EmailImport({
               <CopyIcon /> {copied ? 'Kopiert' : 'Kopieren'}
             </button>
           </div>
+          {!isAdmin && <p className="small">Weitergeleitete Mails prüft ein Admin und gibt die Bestätigung frei.</p>}
           <p className="small">
             <strong>Wichtig:</strong> von {userEmail ? <strong>{userEmail}</strong> : 'deiner Login-Adresse'} weiterleiten.
           </p>
@@ -394,7 +451,7 @@ export function EmailImport({
               <li>Öffne in deinem E-Mail-Programm die Antwort des Herstellers.</li>
               <li>Tippe auf „Weiterleiten“.</li>
               <li>Als Empfänger „Wheat Shield“ wählen (oder die Adresse oben eintragen).</li>
-              <li>Senden – die Mail erscheint nach kurzer Zeit oben im Posteingang.</li>
+              <li>Senden{isAdmin ? ' – die Mail erscheint nach kurzer Zeit oben im Posteingang' : ''}.</li>
             </ol>
           </details>
         </div>

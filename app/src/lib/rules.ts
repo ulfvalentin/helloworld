@@ -1,0 +1,80 @@
+import { useSyncExternalStore } from 'react'
+import { supabase } from './supabase'
+import { hostOf } from './contact'
+
+/** Hersteller-Regel (Tabelle `manufacturer_rules`), z. B. „Spuren werden immer ausgewiesen“. */
+export interface ManufacturerRule {
+  id: string
+  manufacturer: string
+  domain: string | null
+  rule: 'spuren_ausgewiesen'
+  quote: string | null
+  source_url: string | null
+}
+
+let cache: ManufacturerRule[] = []
+let version = 0
+const listeners = new Set<() => void>()
+
+/** Regeln laden (beim Start und nach Änderungen). Fehlt die Tabelle noch, bleibt die Liste leer. */
+export async function loadRules(): Promise<ManufacturerRule[]> {
+  if (!supabase) return cache
+  const { data, error } = await supabase.from('manufacturer_rules').select('id, manufacturer, domain, rule, quote, source_url')
+  if (!error) {
+    cache = (data ?? []) as ManufacturerRule[]
+    version++
+    listeners.forEach((l) => l())
+  }
+  return cache
+}
+
+export function onRulesChange(l: () => void): () => void {
+  listeners.add(l)
+  return () => {
+    listeners.delete(l)
+  }
+}
+
+const norm = (s: string | null | undefined) =>
+  (s ?? '')
+    .toLowerCase()
+    .replace(/\b(gmbh|co|kg|ag|se|ohg|mbh|ug|e\.?\s?k|&)\b/g, ' ')
+    .replace(/[^a-z0-9äöüß]+/g, ' ')
+    .trim()
+
+/** Passende Regel für ein Produkt: gleiche Domain oder Marke/Hersteller beginnt mit dem Regel-Namen. */
+export function ruleFor(p: { brand?: string | null; contact_domain?: string | null; source_url?: string | null }): ManufacturerRule | null {
+  const domain = p.contact_domain ?? hostOf(p.source_url)
+  const brand = norm(p.brand)
+  return (
+    cache.find(
+      (r) => (r.domain && domain && (domain === r.domain || domain.endsWith(`.${r.domain}`))) || (brand && norm(r.manufacturer) && brand.startsWith(norm(r.manufacturer))),
+    ) ?? null
+  )
+}
+
+export async function addRule(rule: Omit<ManufacturerRule, 'id' | 'rule'>): Promise<void> {
+  if (!supabase) throw new Error('Ohne Datenbank nicht möglich')
+  const { error } = await supabase.from('manufacturer_rules').insert({ ...rule, rule: 'spuren_ausgewiesen' })
+  if (error) throw new Error(error.message)
+  await loadRules()
+}
+
+export async function deleteRule(id: string): Promise<void> {
+  if (!supabase) return
+  const { error } = await supabase.from('manufacturer_rules').delete().eq('id', id)
+  if (error) throw new Error(error.message)
+  await loadRules()
+}
+
+/** Ist der angemeldete Nutzer Admin? (Datenbankfunktion is_admin; ohne Datenbank: ja, Demo) */
+export async function checkAdmin(): Promise<boolean> {
+  if (!supabase) return true
+  const { data, error } = await supabase.rpc('is_admin')
+  return !error && data === true
+}
+
+/** Zählt Änderungen an den Regeln – als Abhängigkeit für neu zu berechnende Einstufungen. */
+export function useRulesVersion(): number {
+  return useSyncExternalStore(onRulesChange, () => version)
+}

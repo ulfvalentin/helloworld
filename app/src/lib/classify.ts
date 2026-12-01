@@ -11,7 +11,13 @@ export interface ClassificationInput {
   labelText?: string | null
   /** Zertifizierungslogo wurde (manuell) bestätigt */
   certifiedLabel?: boolean
-  confirmations?: { confirmed_at: string; confirms_gluten_free: boolean }[]
+  /** `approved_at: null` = wartet auf Freigabe durch einen Admin (zählt noch nicht als Bestätigung) */
+  confirmations?: { confirmed_at: string; confirms_gluten_free: boolean; approved_at?: string | null }[]
+  /**
+   * Freigegebene Hersteller-Regel „Spuren werden immer ausgewiesen“: Ohne glutenhaltige Zutaten und ohne
+   * Spurenhinweis gilt das Produkt dann als „Sicher glutenfrei lt. Hersteller“.
+   */
+  manufacturerRule?: { manufacturer: string; quote?: string | null } | null
   /**
    * false: Die Zutatenliste wurde unsicher gelesen. „Keine glutenhaltigen Zutaten“ ist dann nicht
    * belastbar und wird zu „Unbekannt“. Gefundene Gluten-Wörter und Spurenhinweise zählen weiterhin.
@@ -198,7 +204,10 @@ export function classify(input: ClassificationInput): Classification {
   }
 
   // --- Herstellerbestätigung (max. 6 Monate alt) ---
-  const positive = (input.confirmations ?? [])
+  // Positive Bestätigungen zählen erst nach Freigabe; Absagen gelten sofort (Vorsicht geht vor)
+  const counted = (input.confirmations ?? []).filter((c) => !c.confirms_gluten_free || c.approved_at !== null)
+  const pending = (input.confirmations ?? []).filter((c) => c.confirms_gluten_free && c.approved_at === null)
+  const positive = counted
     .filter((c) => c.confirms_gluten_free)
     .sort((a, b) => b.confirmed_at.localeCompare(a.confirmed_at))
   const latest = positive[0]
@@ -209,7 +218,7 @@ export function classify(input: ClassificationInput): Classification {
     confirmationValidUntil = formatDate(until)
     confirmationValid = until.getTime() >= now.getTime()
   }
-  const latestAny = [...(input.confirmations ?? [])].sort((a, b) =>
+  const latestAny = [...counted].sort((a, b) =>
     b.confirmed_at.localeCompare(a.confirmed_at),
   )[0]
   const manufacturerDenied = latestAny && !latestAny.confirms_gluten_free
@@ -259,6 +268,7 @@ export function classify(input: ClassificationInput): Classification {
       `Herstellerbestätigung vom ${latest.confirmed_at} ist abgelaufen (älter als ${CONFIRMATION_VALID_MONTHS} Monate) – bitte erneut anfragen.`,
     )
   }
+  if (pending.length) add(`Herstellerbestätigung vom ${pending[0].confirmed_at} wartet noch auf Freigabe durch einen Admin.`)
   if (certifiedByText && !certified) {
     add(
       'Text deutet auf eine Zertifizierung hin – bitte Logo auf der Verpackung prüfen und bestätigen.',
@@ -295,6 +305,14 @@ export function classify(input: ClassificationInput): Classification {
     if (input.ingredientsReliable === false) {
       add('Die Zutatenliste wurde unsicher gelesen – bitte prüfen oder korrigieren, bevor du dich darauf verlässt.')
       return { status: 'unknown', reasons, explanation, glutenFindings, glutenSources, traces, confirmationValidUntil }
+    }
+    // Hersteller-Regel: Spuren werden immer ausgewiesen – ohne Spurenhinweis also keine Spuren
+    if (input.manufacturerRule && !manufacturerDenied && traces.length === 0) {
+      add('Keine glutenhaltigen Zutaten und kein Spurenhinweis.')
+      add(
+        `${input.manufacturerRule.manufacturer} weist Spuren laut eigener Aussage immer aus${input.manufacturerRule.quote ? `: „${input.manufacturerRule.quote}“` : ''}.`,
+      )
+      return { status: 'verified_gluten_free', reasons, explanation, glutenFindings, glutenSources, traces, confirmationValidUntil }
     }
     add('Keine glutenhaltigen Zutaten gefunden.')
     if (claim)
