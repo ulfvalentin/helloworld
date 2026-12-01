@@ -320,3 +320,5 @@ button.job-open { border-radius: 0; text-align: left; }
 .inbox-subject { font-size: 16px; color: var(--ws-text); }
 .tile-badge.gold { color: var(--ws-gold-text); }
 .tile-badge.gold .new-dot { background: var(--ws-gold); }
+.photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--ws-space-2); }
+.photo-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--ws-radius-sm); border: 1px solid var(--ws-border); display: block; }

@@ -150,6 +150,7 @@ export default function App() {
             key={view.id}
             draft={view.draft}
             onAddPhotos={(files, carry) => scan.addPhotos(view.job ?? null, files, carry)}
+            photos={scan.jobs.find((j) => j.id === view.job)?.files ?? []}
             steps={scan.steps}
             checkError={scan.error}
             onSaved={(product) => {
