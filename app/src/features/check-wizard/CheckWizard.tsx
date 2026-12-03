@@ -1,7 +1,8 @@
 import { ruleFor } from '../../lib/rules'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CameraIcon, CheckIcon, LoaderIcon, MinusIcon, SearchIcon, WheatIcon } from '../../components/icons'
+import { CameraIcon, CheckIcon, LoaderIcon, MinusIcon, SearchIcon } from '../../components/icons'
 import { Verdict } from '../../components/Verdict'
+import { SearchShield } from '../../components/SearchShield'
 import { Viewfinder } from '../../components/Viewfinder'
 import { classify, oatNote } from '../../lib/classify'
 import { StatusBadge } from '../../components/StatusBadge'
@@ -439,8 +440,9 @@ const RESEARCH: { label: string; ids: StepId[] }[] = [
 ]
 
 /** Wechselnde Hinweise je tatsächlichem Schritt – kein vorgetäuschter Fortschritt. */
-const HINTS: Record<'foto' | 'suche' | 'abgleich', string[]> = {
-  foto: ['Wir lesen die Zutatenliste vom Foto …', 'Wir suchen den Barcode in der Datenbank …'],
+const HINTS: Record<'foto' | 'barcode' | 'suche' | 'abgleich', string[]> = {
+  foto: ['Wir lesen die Zutatenliste vom Foto …'],
+  barcode: ['Wir suchen das Produkt anhand des Barcodes …'],
   suche: ['Wir suchen die Website des Herstellers …', 'Wir schauen uns verschiedene Seiten an …', 'Wir suchen nach Zutaten und Allergenen …', 'Wir achten auf Hinweise zu Spuren …'],
   abgleich: ['Wir vergleichen die Angaben …', 'Gleich geschafft …'],
 }
@@ -462,21 +464,22 @@ function Research({
     return mine.some((s) => s.state === 'läuft') ? 'läuft' : 'wartet'
   }
   const phase = state(['abgleich']) === 'läuft' ? 'abgleich' : state(['foto', 'datenbank']) === 'fertig' ? 'suche' : 'foto'
-  const list = phase === 'foto' && !withPhotos ? HINTS.foto.slice(1) : HINTS[phase]
+  const list = phase === 'foto' && !withPhotos ? HINTS.barcode : HINTS[phase]
   const [tick, setTick] = useState(0)
   useEffect(() => {
     const t = setInterval(() => setTick((n) => n + 1), 2800)
     return () => clearInterval(t)
   }, [])
-  const hint = list[tick % list.length]
+  // Dauert ein Schritt lange, ehrlich sagen und aufs Weiterscannen hinweisen
+  const [since, setSince] = useState({ phase, at: Date.now() })
+  if (since.phase !== phase) setSince({ phase, at: Date.now() })
+  const slow = Date.now() - since.at > 20000
+  const hint = slow ? 'Dauert etwas länger – du kannst schon das nächste Produkt scannen.' : list[tick % list.length]
   return (
     <div className="page stack" data-page="check" data-step="3">
       <StepHead n={3} title="Produkt im Internet suchen" />
       <div className="research" role="status" aria-live="polite">
-        <div className="search-wheel" aria-hidden="true">
-          <span className="wheel-ring" />
-          <WheatIcon size={44} />
-        </div>
+        <SearchShield />
         <div>
           <p className="lead research-hint" key={hint}>
             {hint}
@@ -498,10 +501,8 @@ function Research({
       <button type="button" onClick={onNext}>
         Nächstes Produkt scannen
       </button>
-      <p className="small">
-        Die Suche läuft weiter, das Ergebnis findest du danach unter „Prüfen“ und auf dem Startbildschirm. Bitte die App so lange geöffnet lassen.
-      </p>
-      <button type="button" className="text-button" onClick={onCancel}>
+      <p className="small">Du kannst schon das nächste Produkt scannen. Das Ergebnis erscheint dann unter „Prüfen“. Die App bitte nicht schließen.</p>
+      <button type="button" className="text-button danger-link" onClick={onCancel}>
         Suche abbrechen
       </button>
     </div>

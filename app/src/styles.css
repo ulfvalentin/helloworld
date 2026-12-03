@@ -297,7 +297,7 @@ nav button.active::before { content: ''; position: absolute; top: 0; left: 20%; 
 .wheel-ring { position: absolute; inset: 0; border-radius: 50%; border: 6px solid var(--ws-surface-2); border-top-color: var(--ws-gold); border-right-color: var(--ws-gold); animation: spin 1.1s linear infinite; }
 .search-wheel .icon { animation: pulse 2.2s ease-in-out infinite; }
 @keyframes pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.86); opacity: 0.7; } }
-.research-hint { min-height: 2.9em; animation: fadein 0.5s ease; }
+.research-hint { min-height: 2.9em; font-size: 18px; font-weight: 700; animation: fadein 0.5s ease; }
 @keyframes fadein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .wheel-ring { animation-duration: 3s; } .search-wheel .icon, .research-hint { animation: none; } }
 button.saved-card { width: 100%; justify-content: flex-start; text-align: left; padding: var(--ws-space-3) var(--ws-space-4); min-height: 72px; background: var(--ws-safe-bg); box-shadow: inset 0 0 0 2px var(--ws-safe-icon); }
@@ -473,3 +473,53 @@ details.details-card[open] > summary::after { content: '▾'; }
 .onb-dots span { width: 10px; height: 10px; border-radius: 50%; background: #D6D1C4; }
 .onb-dots span.on { background: var(--ws-gold); width: 26px; border-radius: 5px; }
 @media (prefers-color-scheme: dark) { .onb-dots span { background: #3A4757; } }
+
+/* Such-Animation: Schild wehrt Weizenähren ab (Gold = Schild/Abwehr, Rot = Gluten) */
+.search-shield { position: relative; width: 240px; height: 180px; display: grid; place-items: center; }
+.ss-shield { position: relative; z-index: 2; filter: drop-shadow(0 4px 10px rgba(27, 43, 58, 0.25)); animation: ss-hit 1.2s ease-out infinite; }
+.ss-ring { position: absolute; width: 140px; height: 140px; border-radius: 50%; border: 3px solid transparent; border-top-color: color-mix(in srgb, #E0A93B 60%, transparent); border-right-color: color-mix(in srgb, #E0A93B 60%, transparent); animation: spin 3s linear infinite; }
+.ss-ear { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #FCE7E4; opacity: 0; animation: ss-fly 3.6s infinite; }
+.research .ss-ear .icon { color: #B42318; display: block; }
+/* drei Ähren nacheinander: oben links, oben rechts, unten – immer nur ein Aufprall zugleich */
+.ss-ear-0 { --a: -60deg; animation-delay: 0s; }
+.ss-ear-1 { --a: 60deg; animation-delay: 1.2s; }
+.ss-ear-2 { --a: 180deg; animation-delay: 2.4s; }
+@keyframes ss-fly {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--a)) translateY(-110px) rotate(calc(-1 * var(--a))); animation-timing-function: ease-in; }
+  10% { opacity: 1; }
+  45% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--a)) translateY(-66px) rotate(calc(-1 * var(--a))); }
+  48% { transform: translate(-50%, -50%) rotate(var(--a)) translateY(-62px) rotate(calc(-1 * var(--a))) scale(0.9); animation-timing-function: ease-out; }
+  75%, 100% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--a)) translateY(-120px) rotate(calc(-1 * var(--a) + 90deg)); }
+}
+/* Schild blitzt beim Aufprall golden auf (einmal pro 1,2 s – unter der Blitz-Grenze) */
+@keyframes ss-hit {
+  0%, 30%, 100% { filter: drop-shadow(0 4px 10px rgba(27, 43, 58, 0.25)); }
+  40% { filter: drop-shadow(0 0 10px #E0A93B) drop-shadow(0 0 4px #E0A93B); }
+}
+@media (prefers-color-scheme: dark) {
+  .ss-shield path:first-of-type { stroke: #F3F1EC; }
+  .ss-shield { filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5)); }
+  .ss-ear { background: #4A1F1C; }
+  .research .ss-ear .icon { color: #F97066; }
+  .ss-ring { border-top-color: color-mix(in srgb, #E0A93B 70%, transparent); border-right-color: color-mix(in srgb, #E0A93B 70%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ss-ear { display: none; }
+  .ss-ring { animation-duration: 6s; }
+  .ss-shield { animation: none; }
+}
+.search-shield { height: 200px; margin-bottom: 16px; }
+.ss-ear-2 { --a: 180deg; }
+@keyframes ss-fly-bottom {
+  0% { opacity: 0; transform: translate(-50%, -50%) translateY(96px); animation-timing-function: ease-in; }
+  10% { opacity: 1; }
+  45% { opacity: 1; transform: translate(-50%, -50%) translateY(66px); }
+  48% { transform: translate(-50%, -50%) translateY(62px) scale(0.9); animation-timing-function: ease-out; }
+  75%, 100% { opacity: 0; transform: translate(-50%, -50%) translateY(96px) rotate(90deg); }
+}
+.ss-ear-2 { animation-name: ss-fly-bottom; }
+@media (prefers-color-scheme: dark) {
+  .ss-ear { background: #5A2420; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #F97066 40%, transparent); }
+  .research .ss-ear .icon { color: #FF8A80; }
+  .ss-ring { border-top-color: color-mix(in srgb, #E0A93B 80%, transparent); border-right-color: color-mix(in srgb, #E0A93B 80%, transparent); }
+}
