@@ -12,6 +12,9 @@ export interface ManufacturerRule {
   source_url: string | null
 }
 
+/** Gleiche Liste wie in app_admins (Migration 20261206000000) */
+const ADMIN_EMAILS = ['an.feevalentin@gmail.com', 'uvalentin@proton.me']
+
 let cache: ManufacturerRule[] = []
 let version = 0
 const listeners = new Set<() => void>()
@@ -71,7 +74,11 @@ export async function deleteRule(id: string): Promise<void> {
 export async function checkAdmin(): Promise<boolean> {
   if (!supabase) return true
   const { data, error } = await supabase.rpc('is_admin')
-  return !error && data === true
+  if (!error) return data === true
+  // Datenbank noch ohne is_admin (Migration 20261206000000 fehlt): zur Anzeige an der Login-Adresse erkennen.
+  // Die Rechte selbst prüft immer die Datenbank.
+  const email = (await supabase.auth.getUser()).data.user?.email?.toLowerCase() ?? ''
+  return ADMIN_EMAILS.includes(email)
 }
 
 /** Zählt Änderungen an den Regeln – als Abhängigkeit für neu zu berechnende Einstufungen. */
