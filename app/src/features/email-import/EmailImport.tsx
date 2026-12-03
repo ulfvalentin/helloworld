@@ -175,6 +175,7 @@ export function EmailImport({
   const [copied, setCopied] = useState(false)
   /** Rückfrage, bevor eine unklare Mail als „glutenfrei“ übernommen wird */
   const [confirmYes, setConfirmYes] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   // Nach dem Auslesen zum Ergebnis scrollen (auf dem Handy sonst außerhalb des Bildschirms)
   const result = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -498,6 +499,9 @@ export function EmailImport({
 
       {analysis && (
         <div className="stack" ref={result} data-section="recognized">
+          <button type="button" className="text-button back-link" onClick={close} disabled={busy}>
+            ‹ Zurück
+          </button>
           <h1>Antwort des Herstellers prüfen</h1>
           {fromInbox && (
             <p className="muted small">
@@ -615,6 +619,11 @@ export function EmailImport({
             </div>
           )}
 
+          <details className="card details-card">
+            <summary>Ganze E-Mail anzeigen</summary>
+            <pre className="mail-text">{analysis.parsed.body || raw}</pre>
+          </details>
+
           {ready && (
           <button className="primary" onClick={save} disabled={busy}>
             <CheckIcon />{' '}
@@ -629,17 +638,9 @@ export function EmailImport({
           )}
           {error && <p className="error">{error}</p>}
           <button type="button" onClick={close} disabled={busy}>
-            {fromInbox ? 'Zurück zum Posteingang' : 'Nicht speichern'}
+            {fromInbox ? 'Später prüfen' : 'Nicht speichern'}
           </button>
-          {fromInbox && (
-            <button type="button" className="text-button" onClick={() => void discard(fromInbox)} disabled={busy}>
-              Mail aus dem Posteingang löschen
-            </button>
-          )}
-          <details className="card details-card">
-            <summary>Ganze E-Mail anzeigen</summary>
-            <pre className="mail-text">{analysis.parsed.body || raw}</pre>
-          </details>
+
 
           <details className="card details-card">
             <summary>Angaben ändern</summary>
@@ -730,6 +731,24 @@ export function EmailImport({
               {input}
             </div>
           </details>
+          {fromInbox &&
+            (confirmDelete ? (
+              <div className="card stack" role="alertdialog" aria-label="Mail löschen">
+                <p>
+                  <strong>Mail wirklich löschen?</strong> Sie verschwindet aus dem Posteingang.
+                </p>
+                <button type="button" onClick={() => setConfirmDelete(false)}>
+                  Abbrechen
+                </button>
+                <button type="button" className="text-button danger-link" onClick={() => void discard(fromInbox)}>
+                  Löschen
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="text-button danger-link" onClick={() => setConfirmDelete(true)} disabled={busy}>
+                Mail aus dem Posteingang löschen
+              </button>
+            ))}
         </div>
       )}
 

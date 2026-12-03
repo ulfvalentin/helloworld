@@ -12,6 +12,8 @@ export function Verdict({
   onClose,
   children,
   certified = false,
+  head,
+  alert,
 }: {
   result: Classification
   onClose?: () => void
@@ -19,11 +21,16 @@ export function Verdict({
   children?: ReactNode
   /** Zertifizierungslogo bestätigt: Abzeichen „Mit Zertifikat“ bei „Glutenfrei laut Hersteller“ */
   certified?: boolean
+  /** Kopfzeile im Banner (Produktfoto, Name, Marke) */
+  head?: ReactNode
+  /** wichtiger Zusatz im Banner, z. B. „Angaben älter als 6 Monate“ */
+  alert?: ReactNode
 }) {
   const meta = STATUS_META[result.status]
   return (
     <>
-      <section className={`banner st-${result.status}`} aria-label="Einstufung">
+      <section className={`banner st-${result.status}${head ? ' with-head' : ''}`} aria-label="Einstufung">
+        {head && <div className="banner-head">{head}</div>}
         {onClose && (
           <button type="button" className="icon-button banner-close" aria-label="Schließen" onClick={onClose}>
             <XIcon size={22} />
@@ -36,15 +43,16 @@ export function Verdict({
           <p className="verdict">{meta.label}</p>
           <p className="banner-sub">{meta.sub}</p>
           {certified && result.status === 'verified_gluten_free' && <span className="cert-badge">Mit Zertifikat</span>}
+          {alert && <div className="banner-alert">{alert}</div>}
         </div>
       </section>
       {children}
       <section className="card evidence" aria-label="Begründung">
         <h3 className="label">Warum?</h3>
         <ul>
-          {result.explanation.map((item, i) => (
+          {result.explanation.filter((item) => !/^Für „Sicher glutenfrei“/.test(item.text)).map((item, i) => (
             <li key={i}>
-              <span>{item.text}</span>
+              <span>{germanDates(item.text)}</span>
               {item.words && item.words.length > 0 && (
                 <span className="found-words">
                   {item.words.map((w) => (
@@ -61,4 +69,9 @@ export function Verdict({
       </section>
     </>
   )
+}
+
+/** „2026-11-20“ → „20.11.2026“ (überall, wo Daten im Text stehen) */
+export function germanDates(text: string): string {
+  return text.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, '$3.$2.$1')
 }

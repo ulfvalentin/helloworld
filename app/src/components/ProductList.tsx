@@ -170,7 +170,7 @@ export function ProductList({ onOpen }: { onOpen: (p: Product) => void }) {
 }
 
 /** Produktfoto; fehlt es oder lädt es nicht, ein ruhiger Platzhalter mit Anfangsbuchstaben. */
-function Thumb({ url, letter }: { url: string | null; letter: string }) {
+export function Thumb({ url, letter }: { url: string | null; letter: string }) {
   const [broken, setBroken] = useState(false)
   if (url && !broken) return <img className="product-thumb" src={url} alt="" loading="lazy" onError={() => setBroken(true)} />
   return (

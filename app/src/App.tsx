@@ -136,7 +136,7 @@ export default function App() {
       )}
       {repository.mode === 'local' && (
         <p className="notice">
-          Demo-Modus: Keine Supabase-Verbindung konfiguriert – Daten werden nur in diesem Browser gespeichert.
+          Demo – Daten nur auf diesem Gerät
         </p>
       )}
       <main>
@@ -147,7 +147,7 @@ export default function App() {
         ) : needsLogin ? (
           <Login />
         ) : view.kind === 'home' ? (
-          <Home newMails={isAdmin ? newMails : 0} readyChecks={readyCount} onOpen={(kind) => (kind === 'scan' ? openScan() : setView({ kind }))} />
+          <Home onOpenProduct={(product) => setView({ kind: 'product', product })} newMails={isAdmin ? newMails : 0} readyChecks={readyCount} onOpen={(kind) => (kind === 'scan' ? openScan() : setView({ kind }))} />
         ) : view.kind === 'scan' ? (
           <CheckWizard
             key={wizardKey}
@@ -192,6 +192,7 @@ export default function App() {
         ) : (
           <ProductDetail
             isAdmin={isAdmin}
+            onOpenEmail={() => setView({ kind: 'email' })}
             product={view.product}
             notice={view.notice}
             onRescan={() => setView({ kind: 'scan' })}
