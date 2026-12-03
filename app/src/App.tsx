@@ -5,6 +5,8 @@ import { Login } from './components/Login'
 import { LogoHorizontal, LogoStacked } from './components/Logo'
 import { ProductDetail } from './components/ProductDetail'
 import { Home } from './components/Home'
+import { UpdateDialog } from './components/UpdateDialog'
+import { useAppUpdate } from './lib/update'
 import { Onboarding, onboardingSeen } from './components/Onboarding'
 import { DatabaseIcon, HouseIcon, MailIcon, ScanLineIcon } from './components/icons'
 import { ProductList } from './components/ProductList'
@@ -68,6 +70,8 @@ export default function App() {
   /** Zuletzt mit „Speichern – nächstes Produkt“ gespeichert: Schritt 1 bestätigt es sichtbar */
   const [lastSaved, setLastSaved] = useState<Product | null>(null)
   const [confirmRestart, setConfirmRestart] = useState(false)
+  const update = useAppUpdate()
+  const [showUpdate, setShowUpdate] = useState(false)
   /** Einführung beim ersten Öffnen (nach der Anmeldung) */
   const [intro, setIntro] = useState(() => !onboardingSeen())
   /** neue, ungeöffnete Mails im Posteingang (grüner Punkt auf Start-Kachel und Reiter) */
@@ -134,6 +138,8 @@ export default function App() {
               onFeedback={() => setView({ kind: 'feedback', from: view.kind })}
               onSignOut={() => supabase!.auth.signOut()}
               onIntro={() => setIntro(true)}
+              updateAvailable={update.available}
+              onUpdate={() => setShowUpdate(true)}
             />
           )}
         </header>
@@ -207,6 +213,7 @@ export default function App() {
           />
         )}
       </main>
+      {showUpdate && <UpdateDialog notes={update.notes} onClose={() => setShowUpdate(false)} />}
       {intro && session !== undefined && !needsLogin && <Onboarding onDone={() => setIntro(false)} />}
       {confirmRestart && (
         <div className="dialog-backdrop" onClick={() => setConfirmRestart(false)}>

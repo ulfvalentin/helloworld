@@ -7,11 +7,16 @@ export function AccountMenu({
   onFeedback,
   onSignOut,
   onIntro,
+  updateAvailable = false,
+  onUpdate,
 }: {
   email: string | null
   onFeedback: () => void
   onSignOut: () => void
   onIntro?: () => void
+  /** neue Version auf dem Server: roter Punkt am Symbol und Menüpunkt „App-Update“ */
+  updateAvailable?: boolean
+  onUpdate?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -41,9 +46,23 @@ export function AccountMenu({
         onClick={() => setOpen(!open)}
       >
         <UserIcon size={24} />
+        {updateAvailable && <span className="update-badge" aria-label="App-Update verfügbar" />}
       </button>
       {open && (
         <div className="menu" role="menu">
+          {updateAvailable && onUpdate && (
+            <button
+              type="button"
+              role="menuitem"
+              className="menu-update"
+              onClick={() => {
+                setOpen(false)
+                onUpdate()
+              }}
+            >
+              <span className="update-dot" aria-hidden="true" /> App-Update
+            </button>
+          )}
           {email && <p className="menu-email">{email}</p>}
           <button
             type="button"
