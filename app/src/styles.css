@@ -533,3 +533,4 @@ details.details-card[open] > summary::after { content: '▾'; }
 .menu-update { font-weight: 800; color: #B42318; display: flex; align-items: center; gap: 8px; }
 @media (prefers-color-scheme: dark) { .menu-update { color: #FF8A80; } }
 .update-title { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 22px; }
+.menu-version { margin: 0; padding: var(--ws-space-1) var(--ws-space-2); font-size: 13px; color: var(--ws-text-2); }
