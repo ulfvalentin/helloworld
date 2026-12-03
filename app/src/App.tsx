@@ -5,6 +5,7 @@ import { Login } from './components/Login'
 import { LogoHorizontal, LogoStacked } from './components/Logo'
 import { ProductDetail } from './components/ProductDetail'
 import { Home } from './components/Home'
+import { Onboarding, onboardingSeen } from './components/Onboarding'
 import { DatabaseIcon, HouseIcon, MailIcon, ScanLineIcon } from './components/icons'
 import { ProductList } from './components/ProductList'
 import { CheckWizard } from './features/check-wizard/CheckWizard'
@@ -67,6 +68,8 @@ export default function App() {
   /** Zuletzt mit „Speichern – nächstes Produkt“ gespeichert: Schritt 1 bestätigt es sichtbar */
   const [lastSaved, setLastSaved] = useState<Product | null>(null)
   const [confirmRestart, setConfirmRestart] = useState(false)
+  /** Einführung beim ersten Öffnen (nach der Anmeldung) */
+  const [intro, setIntro] = useState(() => !onboardingSeen())
   /** neue, ungeöffnete Mails im Posteingang (grüner Punkt auf Start-Kachel und Reiter) */
   const [newMails, setNewMails] = useState(0)
   const [isAdmin, setIsAdmin] = useState(false)
@@ -130,6 +133,7 @@ export default function App() {
               email={session.user.email ?? null}
               onFeedback={() => setView({ kind: 'feedback', from: view.kind })}
               onSignOut={() => supabase!.auth.signOut()}
+              onIntro={() => setIntro(true)}
             />
           )}
         </header>
@@ -203,6 +207,7 @@ export default function App() {
           />
         )}
       </main>
+      {intro && session !== undefined && !needsLogin && <Onboarding onDone={() => setIntro(false)} />}
       {confirmRestart && (
         <div className="dialog-backdrop" onClick={() => setConfirmRestart(false)}>
           <div className="card stack dialog" role="alertdialog" aria-modal="true" aria-label="Neue Prüfung" onClick={(e) => e.stopPropagation()}>

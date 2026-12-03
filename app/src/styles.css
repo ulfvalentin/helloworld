@@ -450,3 +450,26 @@ details.details-card[open] > summary::after { content: '▾'; }
 .install-head strong { font-size: 17px; }
 .install-head small { font-size: 16px; color: var(--ws-text-2); }
 .install-head .icon-button { flex: none; width: 40px; height: 40px; min-height: 40px; }
+
+/* Einführung beim ersten Öffnen */
+.onboarding { position: fixed; inset: 0; z-index: 30; background: var(--ws-bg); display: flex; flex-direction: column; max-width: 480px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + var(--ws-space-4)) var(--ws-space-5) calc(env(safe-area-inset-bottom) + var(--ws-space-4)); }
+.onb-top { display: flex; justify-content: space-between; align-items: center; min-height: 48px; }
+.onb-content { flex: 1; overflow-y: auto; padding: var(--ws-space-3) 0; animation: fadein 0.35s ease; }
+.onb-content h1 { font-size: 28px; outline: none; }
+.onb-art { display: flex; justify-content: center; padding: var(--ws-space-5) 0; }
+.onb-art svg, .onb-art img { max-width: 180px; height: auto; }
+.onb-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ws-space-4); }
+.onb-steps li { display: flex; gap: var(--ws-space-4); align-items: flex-start; }
+.onb-steps li > .icon { flex: none; color: var(--ws-gold-text); margin-top: 2px; }
+.onb-steps span, .onb-tiers span { display: flex; flex-direction: column; gap: 4px; }
+.onb-steps strong { font-size: 19px; }
+.onb-steps small { font-size: 17px; line-height: 1.45; color: var(--ws-text-2); }
+.onb-tiers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ws-space-2); }
+.onb-tiers li { display: flex; gap: var(--ws-space-3); align-items: center; padding: var(--ws-space-2) var(--ws-space-3); border-radius: var(--ws-radius-md); background: var(--s-tint); }
+.onb-tiers strong { color: var(--s-text); font-size: 16px; }
+.onb-tiers small { font-size: 15px; color: var(--ws-text); }
+.onb-bottom { padding-top: var(--ws-space-3); }
+.onb-dots { display: flex; justify-content: center; gap: 8px; }
+.onb-dots span { width: 10px; height: 10px; border-radius: 50%; background: #D6D1C4; }
+.onb-dots span.on { background: var(--ws-gold); width: 26px; border-radius: 5px; }
+@media (prefers-color-scheme: dark) { .onb-dots span { background: #3A4757; } }
