@@ -141,8 +141,8 @@ export function CheckWizard({
                 </button>
               </div>
             ) : (
-              <button type="button" className="text-button" onClick={() => setTyping(true)}>
-                Barcode lieber eintippen
+              <button type="button" onClick={() => setTyping(true)}>
+                Barcode eintippen
               </button>
             )}
           </>

@@ -1,4 +1,10 @@
+import { useEffect, useState } from 'react'
+import { STATUS_META } from '../lib/classify'
+import { repository } from '../lib/repository'
+import type { Product } from '../types'
 import { DatabaseIcon, MailIcon, ScanLineIcon } from './icons'
+import { displayBrand, displayName, Thumb } from './ProductList'
+import { StatusIcon } from './statusIcons'
 
 export type HomeTarget = 'scan' | 'list' | 'email'
 
@@ -9,7 +15,24 @@ const TILES: { target: HomeTarget; title: string; text: string; Icon: typeof Sca
 ]
 
 /** Startbildschirm: drei große Kacheln für die drei Aufgaben der App. */
-export function Home({ onOpen, newMails = 0, readyChecks = 0 }: { onOpen: (t: HomeTarget) => void; newMails?: number; readyChecks?: number }) {
+export function Home({
+  onOpen,
+  onOpenProduct,
+  newMails = 0,
+  readyChecks = 0,
+}: {
+  onOpen: (t: HomeTarget) => void
+  onOpenProduct?: (p: Product) => void
+  newMails?: number
+  readyChecks?: number
+}) {
+  const [recent, setRecent] = useState<Product[]>([])
+  useEffect(() => {
+    repository
+      .listProducts()
+      .then((l) => setRecent(l.slice(0, 3)))
+      .catch(() => setRecent([]))
+  }, [])
   return (
     <div className="page stack" data-page="home">
       <h1>Was möchtest du tun?</h1>
@@ -36,6 +59,33 @@ export function Home({ onOpen, newMails = 0, readyChecks = 0 }: { onOpen: (t: Ho
           </button>
         )
       })}
+      {recent.length > 0 && onOpenProduct && (
+        <section className="stack recent" aria-label="Zuletzt geprüft">
+          <h2 className="recent-title">Zuletzt geprüft</h2>
+          <ul className="product-list">
+            {recent.map((p) => (
+              <li key={p.id}>
+                <button type="button" className={`product-row st-${p.status}`} onClick={() => onOpenProduct(p)}>
+                  <Thumb url={p.image_url} letter={displayName(p.name).charAt(0)} />
+                  <span className="product-row-text">
+                    <strong>{displayName(p.name)}</strong>
+                    {p.brand && <span className="product-row-brand">{displayBrand(p.brand)}</span>}
+                    <span className="product-row-status">
+                      <StatusIcon status={p.status} size={22} /> {STATUS_META[p.status].short}
+                    </span>
+                  </span>
+                  <span className="product-row-chevron" aria-hidden="true">
+                    ›
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="text-button" onClick={() => onOpen('list')}>
+            Alle anzeigen ›
+          </button>
+        </section>
+      )}
     </div>
   )
 }

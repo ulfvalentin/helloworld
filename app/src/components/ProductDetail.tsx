@@ -10,8 +10,8 @@ import { formatDate, infoAge } from '../lib/infoAge'
 import { lookupManufacturer } from '../lib/manufacturer'
 import { repository } from '../lib/repository'
 import type { ManufacturerConfirmation, Product } from '../types'
-import { CheckIcon, TriangleAlertIcon, XIcon } from './icons'
-import { Verdict } from './Verdict'
+import { CheckIcon, XIcon } from './icons'
+import { germanDates, Verdict } from './Verdict'
 import { siteLabel } from '../features/scan-page/ProductSummary'
 
 export function ProductDetail({
@@ -23,6 +23,7 @@ export function ProductDetail({
   onDeleted,
   notice,
   isAdmin = false,
+  onOpenEmail,
 }: {
   product: Product
   onChange: (p: Product) => void
@@ -36,6 +37,8 @@ export function ProductDetail({
   notice?: string | null
   /** Admins dürfen Bestätigungen freigeben und Hersteller-Regeln anlegen */
   isAdmin?: boolean
+  /** zur E-Mail-Seite (Weiterleiten ist der einfachere Weg für Herstellerantworten) */
+  onOpenEmail?: () => void
 }) {
   // Begründung mit den gefundenen Wörtern aus den gespeicherten Angaben neu berechnen
   const rulesVersion = useRulesVersion()
@@ -71,88 +74,85 @@ export function ProductDetail({
       setSearching(false)
     }
   }
+  const oat = result.status !== 'contains_gluten' ? oatNote(product.name, product.ingredients_text) : null
+  const site = product.source_url ?? (reach.domain ? `https://${reach.domain}` : null)
+  const [formOpen, setFormOpen] = useState(false)
   return (
-    <div className="stack">
-      <div className="card result">
-        {product.image_url && <img className="product-image" src={product.image_url} alt="" />}
-        <h2>{product.name ?? 'Unbenanntes Produkt'}</h2>
-        <p className="muted">
-          {[product.brand, product.barcode].filter(Boolean).join(' · ')}
-        </p>
-        <p className="small muted">Angaben eingetragen am {formatDate(age.date)}</p>
-        {(reach.domain || reach.email || product.source_url) && (
-          <p className="small" data-field="contact">
-            Hersteller/Händler:{' '}
-            {[
-              (product.source_url || reach.domain) && (
-                <a key="d" href={product.source_url ?? `https://${reach.domain}`} target="_blank" rel="noreferrer">
-                  {product.source_url ? siteLabel(product.source_url) : reach.domain}
-                </a>
-              ),
-              reach.email && (
-                <a key="m" href={inquiryLink(reach.email, product)}>
-                  {reach.email}
-                </a>
-              ),
-            ]
-              .filter(Boolean)
-              .map((x, i) => (
-                <span key={i}>
-                  {i > 0 && ' · '}
-                  {x}
-                </span>
-              ))}
-          </p>
+    <div className="stack" data-page="product">
+      <button type="button" className="text-button back-link" onClick={onBack}>
+        ‹ Zurück
+      </button>
+      <Verdict
+        result={result}
+        certified={product.certified_label}
+        head={
+          <div className="product-head">
+            {product.image_url ? <img src={product.image_url} alt="" /> : <span className="product-thumb placeholder">{(product.name ?? '?').charAt(0).toUpperCase()}</span>}
+            <span>
+              <strong>{product.name ?? 'Unbenanntes Produkt'}</strong>
+              {product.brand && <small>{product.brand}</small>}
+            </span>
+          </div>
+        }
+        alert={
+          age.stale ? (
+            <>
+              <strong>Angaben älter als {CONFIRMATION_VALID_MONTHS} Monate</strong> (vom {formatDate(age.date)}) – Rezepturen ändern sich, bitte neu prüfen.
+            </>
+          ) : null
+        }
+      >
+        {oat && <p className="notice-box warn">{oat}</p>}
+        {age.stale && (
+          <button type="button" className={reach.email ? 'big-secondary' : 'primary'} onClick={onRescan}>
+            Jetzt neu prüfen
+          </button>
         )}
-        <button onClick={onEdit}>Angaben bearbeiten</button>
-      </div>
+      </Verdict>
+
       {(searchNotice ?? notice) && (
         <p className="notice-box" role="status">
           {searchNotice ?? notice}
         </p>
       )}
-      {missing && (
-        <button type="button" onClick={search} disabled={searching}>
-          {searching ? 'Suche läuft …' : `${!product.ingredients_text ? 'Zutaten' : 'Foto'}${!product.ingredients_text && !product.image_url ? ' und Foto' : ''} online suchen`}
-        </button>
-      )}
-      {age.stale && (
-        <div className="card stack stale" role="alert">
-          <h3 className="box-title">
-            <TriangleAlertIcon className="icon-orange" /> Angaben aktualisieren
-          </h3>
-          <p>
-            Die Angaben sind älter als {CONFIRMATION_VALID_MONTHS} Monate (eingetragen am {formatDate(age.date)}). Rezepturen ändern sich –
-            bitte das Produkt erneut prüfen.
-          </p>
-          <button type="button" className="primary" onClick={onRescan}>
-            Jetzt neu prüfen
-          </button>
-          {reach.email && (
-            <a className="button secondary" href={inquiryLink(reach.email, product)}>
-              Beim Hersteller nachfragen ({reach.email})
+
+      {(site || reach.email) && (
+        <div className="card stack" aria-label="Hersteller">
+          <h3>Hersteller</h3>
+          {site && (
+            <a className="contact-row" href={site} target="_blank" rel="noreferrer">
+              <span className="contact-label">Website</span>
+              <span className="link">{product.source_url ? siteLabel(product.source_url) : reach.domain} ↗</span>
             </a>
+          )}
+          {reach.email && (
+            <a className="contact-row" href={`mailto:${reach.email}`}>
+              <span className="contact-label">E-Mail</span>
+              <span className="link">{reach.email}</span>
+            </a>
+          )}
+          {reach.email && result.status !== 'contains_gluten' && (
+            <a className="button primary-link" href={inquiryLink(reach.email, product)}>
+              Beim Hersteller nachfragen
+            </a>
+          )}
+          {result.status === 'unverified_gluten_free' && (
+            <p className="small">Für „Glutenfrei laut Hersteller“ den Hersteller fragen – eine Bestätigung gilt {CONFIRMATION_VALID_MONTHS} Monate.</p>
           )}
         </div>
       )}
-      <Verdict result={result} onClose={onBack} certified={product.certified_label}>
-        {result.status !== 'contains_gluten' && oatNote(product.name, product.ingredients_text) && <p className="notice-box warn">{oatNote(product.name, product.ingredients_text)}</p>}
-      </Verdict>
 
       <div className="card stack">
         <h3>Herstellerbestätigungen</h3>
-        <p className="muted small">
-          Eine Bestätigung des Herstellers macht ein Produkt für {CONFIRMATION_VALID_MONTHS} Monate zu
-          „Sicher glutenfrei lt. Hersteller“.
-          {validUntil && ` Letzte positive Bestätigung gilt bis ${validUntil}.`}
-        </p>
+        {validUntil && <p className="small">Letzte Bestätigung gilt bis {germanDates(validUntil)}.</p>}
         {product.confirmations.length === 0 ? (
-          <p className="muted">Noch keine Anfrage dokumentiert.</p>
+          <p>Noch keine Antwort vom Hersteller.</p>
         ) : (
           <ul className="confirmations">
             {product.confirmations.map((c) => (
               <li key={c.id}>
-                <strong>{c.confirmed_at}</strong> – {c.confirms_gluten_free ? (
+                <strong>{germanDates(c.confirmed_at)}</strong> –{' '}
+                {c.confirms_gluten_free ? (
                   <span className="inline-status ok">
                     <CheckIcon /> glutenfrei bestätigt
                   </span>
@@ -185,13 +185,43 @@ export function ProductDetail({
             ))}
           </ul>
         )}
-        <ConfirmationForm productId={product.id} onSaved={onChange} />
+        {formOpen ? (
+          <ConfirmationForm productId={product.id} onSaved={(p) => { setFormOpen(false); onChange(p) }} />
+        ) : (
+          <>
+            {onOpenEmail && (
+              <p className="small">
+                Einfacher: Mail des Herstellers weiterleiten –{' '}
+                <button type="button" className="inline-link" onClick={onOpenEmail}>
+                  zur E-Mail-Seite
+                </button>
+              </p>
+            )}
+            <button type="button" className="big-secondary" onClick={() => setFormOpen(true)}>
+              Herstellerantwort eintragen
+            </button>
+          </>
+        )}
       </div>
 
       <ScanPhotos productId={product.id} />
-      <RuleCard product={product} isAdmin={isAdmin} />
+      {isAdmin && <RuleCard product={product} isAdmin={isAdmin} />}
 
-      <DeleteProduct product={product} onDeleted={onDeleted} />
+      <div className="card stack" aria-label="Bearbeiten">
+        <h3>Bearbeiten</h3>
+        <p className="small">
+          {product.barcode ? `Barcode ${product.barcode}` : `Angaben vom ${formatDate(age.date)}`}
+        </p>
+        <button type="button" onClick={onEdit}>
+          Angaben bearbeiten
+        </button>
+        {missing && (
+          <button type="button" onClick={search} disabled={searching}>
+            {searching ? 'Suche läuft …' : `${!product.ingredients_text ? 'Zutaten' : 'Foto'}${!product.ingredients_text && !product.image_url ? ' und Foto' : ''} online suchen`}
+          </button>
+        )}
+        <DeleteProduct product={product} onDeleted={onDeleted} />
+      </div>
     </div>
   )
 }
@@ -372,14 +402,14 @@ function DeleteProduct({ product, onDeleted }: { product: Product; onDeleted: ()
 
   if (!asking)
     return (
-      <button type="button" className="delete-button" onClick={() => setAsking(true)}>
-        Datenbankeintrag löschen
+      <button type="button" className="text-button danger-link" onClick={() => setAsking(true)}>
+        Eintrag löschen
       </button>
     )
   return (
     <div className="card stack" role="alertdialog" aria-label="Eintrag löschen">
       <p>
-        „{product.name ?? 'Unbenanntes Produkt'}“ mit allen Herstellerbestätigungen löschen? Das kann nicht rückgängig gemacht werden.
+        <strong>Wirklich löschen?</strong> „{product.name ?? 'Unbenanntes Produkt'}“ mit allen Herstellerbestätigungen. Das lässt sich nicht rückgängig machen.
       </p>
       <button type="button" className="delete-button" onClick={remove} disabled={busy}>
         {busy ? 'Lösche …' : 'Endgültig löschen'}
