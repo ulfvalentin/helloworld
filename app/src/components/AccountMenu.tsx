@@ -7,6 +7,7 @@ export function AccountMenu({
   onFeedback,
   onSignOut,
   onIntro,
+  onStats,
   updateAvailable = false,
   onUpdate,
 }: {
@@ -14,6 +15,8 @@ export function AccountMenu({
   onFeedback: () => void
   onSignOut: () => void
   onIntro?: () => void
+  /** nur Admins: Nutzungsstatistik */
+  onStats?: () => void
   /** neue Version auf dem Server: roter Punkt am Symbol und Menüpunkt „App-Update“ */
   updateAvailable?: boolean
   onUpdate?: () => void
@@ -74,6 +77,18 @@ export function AccountMenu({
           >
             Feedback senden
           </button>
+          {onStats && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                onStats()
+              }}
+            >
+              Nutzungsstatistik
+            </button>
+          )}
           {onIntro && (
             <button
               type="button"

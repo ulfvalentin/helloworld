@@ -1,3 +1,4 @@
+import { track } from '../../lib/track'
 import { useState } from 'react'
 import { CheckIcon } from '../../components/icons'
 import { sendFeedback } from './sendFeedback'
@@ -34,6 +35,7 @@ export function FeedbackPage({ email, page, onDone }: { email: string | null; pa
     setError(null)
     try {
       await sendFeedback({ message: text.trim(), page, email })
+      track('feedback_sent', { page })
       writeDraft('')
       setText('')
       setSent(true)

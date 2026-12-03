@@ -1,3 +1,4 @@
+import { track } from '../lib/track'
 import { addRule, deleteRule, ruleFor, useRulesVersion } from '../lib/rules'
 import { approveConfirmation } from '../lib/approvals'
 import { hostOf } from '../lib/contact'
@@ -77,6 +78,7 @@ export function ProductDetail({
   const oat = result.status !== 'contains_gluten' ? oatNote(product.name, product.ingredients_text) : null
   const site = product.source_url ?? (reach.domain ? `https://${reach.domain}` : null)
   const [formOpen, setFormOpen] = useState(false)
+  useEffect(() => track('product_viewed', { status: result.status }), [product.id])
   return (
     <div className="stack" data-page="product">
       <button type="button" className="text-button back-link" onClick={onBack}>
@@ -132,7 +134,7 @@ export function ProductDetail({
             </a>
           )}
           {reach.email && result.status !== 'contains_gluten' && (
-            <a className="button primary-link" href={inquiryLink(reach.email, product)}>
+            <a className="button primary-link" href={inquiryLink(reach.email, product)} onClick={() => track('manufacturer_inquiry', { status: result.status })}>
               Beim Hersteller nachfragen
             </a>
           )}

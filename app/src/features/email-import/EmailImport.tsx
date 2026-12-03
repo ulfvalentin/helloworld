@@ -1,3 +1,4 @@
+import { track } from '../../lib/track'
 import { useEffect, useRef, useState } from 'react'
 import { CheckIcon, CopyIcon, ImageUpIcon, MailIcon, UserPlusIcon } from '../../components/icons'
 import { StatusBadge } from '../../components/StatusBadge'
@@ -238,6 +239,7 @@ export function EmailImport({
   }
 
   function openMail(mail: InboxMail) {
+    track('email_reviewed', { source: 'posteingang' })
     if (!mail.opened_at) {
       void markOpened(mail.id)
       setInbox((i) => i && { ...i, mails: i.mails.map((m) => (m.id === mail.id ? { ...m, opened_at: new Date().toISOString() } : m)) })
@@ -303,6 +305,7 @@ export function EmailImport({
         await repository.setContact(id, { contact_domain: dom, contact_email: email })
         ids.push({ id, confirmations: done.confirmations })
       }
+      track('confirmation_saved', { products: chosen.length, confirmed: chosen.filter((r) => r.positive).length, source: fromInbox ? 'posteingang' : 'manuell', ki: analysis?.source === 'ki' })
       if (fromInbox) {
         await markInbox(fromInbox.id, 'erledigt').catch(() => undefined)
         setInbox((i) => i && { ...i, mails: i.mails.filter((m) => m.id !== fromInbox.id) })

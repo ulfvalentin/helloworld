@@ -1,3 +1,4 @@
+import { track } from '../lib/track'
 import { useState } from 'react'
 import { promptInstall, useInstallState } from '../lib/install'
 import { XIcon } from './icons'
@@ -70,6 +71,7 @@ export function InstallButton() {
           type="button"
           className="primary"
           onClick={() => {
+            track('install_clicked', { kind: state })
             if (state === 'prompt') void promptInstall()
             else setHelp(true)
           }}

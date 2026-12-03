@@ -1,3 +1,4 @@
+import { track } from '../lib/track'
 import { useEffect, useState } from 'react'
 import { STATUS_META } from '../lib/classify'
 import { repository } from '../lib/repository'
@@ -54,7 +55,11 @@ export function ProductList({ onOpen }: { onOpen: (p: Product) => void }) {
     const t = setTimeout(() => {
       repository
         .listProducts(search.trim() || undefined)
-        .then((list) => !cancelled && setProducts(list))
+        .then((list) => {
+          if (cancelled) return
+          setProducts(list)
+          if (search.trim().length >= 3) track('db_search', { hits: list.length })
+        })
         .catch((e) => !cancelled && setError(e.message))
     }, 250)
     return () => {

@@ -1,3 +1,4 @@
+import { track } from '../lib/track'
 import { useEffect, useRef, useState } from 'react'
 import { STATUS_META } from '../lib/classify'
 import type { GlutenStatus } from '../types'
@@ -28,6 +29,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   useEffect(() => heading.current?.focus(), [page])
 
   function finish() {
+    track('onboarding_done', { page: page + 1 })
     try {
       localStorage.setItem(KEY, '1')
     } catch {
