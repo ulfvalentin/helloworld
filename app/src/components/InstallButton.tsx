@@ -45,13 +45,14 @@ export function InstallButton() {
         state === 'ios' ? (
           <ol className="howto">
             <li>
-              Unten in Safari auf <strong>Teilen</strong> tippen (Viereck mit Pfeil nach oben).
+              Auf das <strong>Teilen-Symbol</strong> tippen (Viereck mit Pfeil nach oben) – in Safari unten, in Vivaldi, Chrome
+              oder Firefox oft oben in der Adresszeile oder im Menü.
             </li>
             <li>
-              Nach unten wischen und <strong>„Zum Home-Bildschirm“</strong> wählen.
+              <strong>„Zum Home-Bildschirm“</strong> wählen (eventuell etwas nach unten wischen).
             </li>
             <li>
-              Oben rechts auf <strong>„Hinzufügen“</strong> tippen.
+              Auf <strong>„Hinzufügen“</strong> tippen.
             </li>
           </ol>
         ) : (
