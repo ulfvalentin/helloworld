@@ -393,3 +393,14 @@ button.job-open { border-radius: 0; text-align: left; }
 .list-count .text-button { min-height: 44px; padding: 0; font-size: 15px; color: var(--ws-accent-text); }
 .sort-select select { height: 44px; min-height: 44px; font-size: 15px; padding: 0 var(--ws-space-2); width: auto; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.title-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ws-space-2); }
+.info-button { color: var(--ws-accent-text); }
+.info-dialog { max-height: 85vh; overflow-y: auto; }
+.info-dialog h2 { margin: 0; font-size: 22px; }
+.info-tiers, .info-notes { margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ws-space-3); }
+.info-tiers { list-style: none; }
+.info-tiers li { display: flex; gap: var(--ws-space-3); align-items: flex-start; padding: var(--ws-space-3); border-radius: var(--ws-radius-md); background: var(--s-tint); }
+.info-tiers li span { display: flex; flex-direction: column; gap: 4px; }
+.info-tiers strong { color: var(--s-text); font-size: 17px; }
+.info-tiers small { font-size: 15px; line-height: 1.45; color: var(--ws-text); }
+.info-notes { padding-left: 20px; font-size: 15px; gap: var(--ws-space-2); }
