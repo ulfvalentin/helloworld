@@ -89,6 +89,7 @@ export function AccountMenu({
           <button type="button" role="menuitem" onClick={onSignOut}>
             Abmelden
           </button>
+          <p className="menu-version">Version {__BUILD_ID__.slice(0, 7)}</p>
         </div>
       )}
     </div>
