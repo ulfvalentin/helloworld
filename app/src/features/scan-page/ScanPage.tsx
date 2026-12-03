@@ -161,7 +161,7 @@ export function ScanPage({
   const saveError = error && <p className="error" role="alert">Speichern hat nicht geklappt. Bitte noch einmal tippen. ({error})</p>
   return (
     <div className="stack scan-page" aria-label="Scan-Seite" data-page="scan-page">
-      <Verdict result={result}>
+      <Verdict result={result} certified={input.certified_label}>
         <ProductSummary input={input} identity={check.identity} />
         {needsName && (
           <label className="required-name">
