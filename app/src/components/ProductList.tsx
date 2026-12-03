@@ -3,6 +3,7 @@ import { STATUS_META } from '../lib/classify'
 import { repository } from '../lib/repository'
 import type { GlutenStatus, Product } from '../types'
 import { StatusIcon } from './statusIcons'
+import { StatusInfo } from './StatusInfo'
 
 const FILTERS: { value: GlutenStatus | ''; label: string }[] = [
   { value: '', label: 'Alle' },
@@ -67,7 +68,10 @@ export function ProductList({ onOpen }: { onOpen: (p: Product) => void }) {
   const shown = sort === 'name' ? [...filtered].sort((a, b) => displayName(a.name).localeCompare(displayName(b.name), 'de')) : filtered
   return (
     <div className="page stack" data-page="list">
-      <h1>Datenbank</h1>
+      <div className="title-row">
+        <h1>Datenbank</h1>
+        <StatusInfo />
+      </div>
       <input
         className="search-input"
         type="search"
