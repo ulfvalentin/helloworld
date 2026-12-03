@@ -1,3 +1,4 @@
+import { track } from '../../lib/track'
 import { ruleFor } from '../../lib/rules'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CameraIcon, CheckIcon, LoaderIcon, MinusIcon, SearchIcon } from '../../components/icons'
@@ -54,7 +55,10 @@ export function CheckWizard({
     setLooking(true)
     const hit = await repository.getByBarcode(code).catch(() => null)
     setLooking(false)
-    if (hit) setFound(hit)
+    if (hit) {
+      track('barcode_found_in_db', { status: hit.status })
+      setFound(hit)
+    }
     else setStep(2)
   }
 

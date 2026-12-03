@@ -1,3 +1,4 @@
+import { track } from './track'
 import { useRef, useState } from 'react'
 import { readLabel } from './labelReader'
 import { lookupManufacturer } from './manufacturer'
@@ -133,6 +134,7 @@ export function useScanFlow(onDraft: (d: Draft, jobId: number) => boolean) {
   function start() {
     if (!canStart) return
     const job = newJob({ files, barcode })
+    track('check_started', { photos: files.length, barcode: Boolean(barcode) })
     setLastError(null)
     setWatching(job.id)
     setFiles([])

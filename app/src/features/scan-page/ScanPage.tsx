@@ -1,3 +1,4 @@
+import { track } from '../../lib/track'
 import { ruleFor, useRulesVersion } from '../../lib/rules'
 import { useMemo, useState } from 'react'
 import { PencilIcon, SearchIcon } from '../../components/icons'
@@ -142,6 +143,7 @@ export function ScanPage({
       await repository.recordScan(product.id, draft.ocrText)
       // Alle Fotos des Scans in der Datenbank aufbewahren (Fehler dabei stoppen das Speichern nicht)
       await uploadProductPhotos(product.id, photos).catch(() => null)
+      track('check_saved', { status: result.status, new: !draft.existing, photos: photos.length, source: ingredients.source ?? 'keine' })
       if (next && onSavedNext) onSavedNext(product)
       else onSaved(product)
     } catch (e) {
@@ -216,7 +218,13 @@ export function ScanPage({
             <button type="button" className="primary" onClick={() => setConfirmDiscard(false)} autoFocus>
               Zurück zum Ergebnis
             </button>
-            <button type="button" onClick={onCancel}>
+            <button
+              type="button"
+              onClick={() => {
+                track('check_discarded', { status: result.status })
+                onCancel()
+              }}
+            >
               Ja, verwerfen
             </button>
           </div>

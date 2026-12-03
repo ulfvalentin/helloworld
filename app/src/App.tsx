@@ -1,3 +1,5 @@
+import { track } from './lib/track'
+import { isStandalone } from './lib/install'
 import { useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { AccountMenu } from './components/AccountMenu'
@@ -5,6 +7,7 @@ import { Login } from './components/Login'
 import { LogoHorizontal, LogoStacked } from './components/Logo'
 import { ProductDetail } from './components/ProductDetail'
 import { Home } from './components/Home'
+import { UsageStats } from './features/stats/UsageStats'
 import { UpdateDialog } from './components/UpdateDialog'
 import { useAppUpdate } from './lib/update'
 import { Onboarding, onboardingSeen } from './components/Onboarding'
@@ -29,6 +32,7 @@ type View =
   | { kind: 'draft'; draft: Draft; id: number; job?: number }
   | { kind: 'list' }
   | { kind: 'email' }
+  | { kind: 'stats' }
   | { kind: 'feedback'; from: string }
   | { kind: 'product'; product: Product; notice?: string | null; from?: 'scan' }
 
@@ -86,6 +90,7 @@ export default function App() {
   useEffect(() => {
     if (supabase && !session) return setIsAdmin(false)
     void checkAdmin().then(setIsAdmin)
+    track('app_open', { standalone: isStandalone() })
     void loadRules()
   }, [session])
 
@@ -119,7 +124,7 @@ export default function App() {
     return () => clearInterval(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, view.kind === 'home'])
-  const tab = view.kind === 'feedback' ? null : view.kind === 'home' ? 'home' : view.kind === 'list' || view.kind === 'product' ? 'list' : view.kind === 'email' ? 'email' : 'scan'
+  const tab = view.kind === 'feedback' || view.kind === 'stats' ? null : view.kind === 'home' ? 'home' : view.kind === 'list' || view.kind === 'product' ? 'list' : view.kind === 'email' ? 'email' : 'scan'
 
   return (
     <div className="app">
@@ -138,6 +143,7 @@ export default function App() {
               onFeedback={() => setView({ kind: 'feedback', from: view.kind })}
               onSignOut={() => supabase!.auth.signOut()}
               onIntro={() => setIntro(true)}
+              onStats={isAdmin ? () => setView({ kind: 'stats' }) : undefined}
               updateAvailable={update.available}
               onUpdate={() => setShowUpdate(true)}
             />
@@ -195,6 +201,8 @@ export default function App() {
           />
         ) : view.kind === 'feedback' ? (
           <FeedbackPage email={session?.user.email ?? null} page={view.from} onDone={() => setView({ kind: 'home' })} />
+        ) : view.kind === 'stats' ? (
+          <UsageStats />
         ) : view.kind === 'email' ? (
           <EmailImport isAdmin={isAdmin} onInboxChange={refreshMails} userEmail={session?.user.email ?? null} onSaved={(product, notice) => setView({ kind: 'product', product, notice })} />
         ) : view.kind === 'list' ? (

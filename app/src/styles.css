@@ -534,3 +534,25 @@ details.details-card[open] > summary::after { content: '▾'; }
 @media (prefers-color-scheme: dark) { .menu-update { color: #FF8A80; } }
 .update-title { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 22px; }
 .menu-version { margin: 0; padding: var(--ws-space-1) var(--ws-space-2); font-size: 13px; color: var(--ws-text-2); }
+
+/* Nutzungsstatistik */
+.kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ws-space-2); }
+.kpi { background: var(--ws-surface); border: 1px solid var(--ws-border); border-radius: var(--ws-radius-md); padding: var(--ws-space-3); display: flex; flex-direction: column; gap: 2px; }
+.kpi strong { font-size: 28px; line-height: 1.1; font-weight: 900; }
+.kpi span { font-size: 15px; color: var(--ws-text-2); }
+.kpi small { font-size: 14px; color: var(--ws-text-2); }
+.day-chart { display: flex; align-items: flex-end; gap: 2px; height: 120px; }
+.day-col { flex: 1; height: 100%; display: flex; align-items: flex-end; gap: 1px; min-width: 0; }
+.day-col .bar { flex: 1; min-height: 1px; border-radius: 2px 2px 0 0; }
+.bar.users, .legend.users { background: #3F7F8C; }
+.bar.checks, .legend.checks { background: #E0A93B; }
+.legend { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle; }
+.day-axis { display: flex; justify-content: space-between; color: var(--ws-text-2); }
+.status-bar { display: grid; grid-template-columns: 22px 120px 1fr 32px; align-items: center; gap: var(--ws-space-2); font-size: 15px; }
+.status-bar-label { color: var(--s-text); font-weight: 700; }
+.status-bar-track { height: 12px; background: var(--ws-surface-2); border-radius: 6px; overflow: hidden; }
+.status-bar-track span { display: block; height: 100%; background: var(--s-line); }
+.status-bar strong { text-align: right; }
+.usage-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.usage-table th { text-align: left; color: var(--ws-text-2); font-weight: 700; padding: 6px 4px; border-bottom: 1px solid var(--ws-border); }
+.usage-table td { padding: 8px 4px; border-bottom: 1px solid var(--ws-border); }
