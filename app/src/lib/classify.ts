@@ -334,12 +334,12 @@ export function classify(input: ClassificationInput): Classification {
  * (safe / warn / danger, siehe public/brand/BRAND.md); `sub` ist die Unterzeile im Ergebnis-Banner.
  * Unsichere Ergebnisse sind nie „safe“: Unbekannt läuft unter „warn“.
  */
-export const STATUS_META: Record<GlutenStatus, { label: string; short: string; tone: 'safe' | 'warn' | 'danger'; sub: string }> = {
-  verified_gluten_free: { label: 'Sicher glutenfrei lt. Hersteller', short: 'Sicher', tone: 'safe', sub: 'Der Hersteller hat Glutenfreiheit bestätigt' },
-  unverified_gluten_free: { label: 'Keine glutenhaltigen Zutaten', short: 'Keine Gluten-Zutat', tone: 'safe', sub: 'Spuren von Gluten sind möglich – der Hersteller hat es nicht bestätigt' },
-  may_contain_gluten: { label: 'Kann Spuren von Gluten enthalten', short: 'Spuren', tone: 'warn', sub: 'Bitte Verpackung selbst prüfen' },
-  contains_gluten: { label: 'Enthält Gluten', short: 'Gluten', tone: 'danger', sub: 'Nicht geeignet bei Zöliakie' },
-  unknown: { label: 'Unbekannt', short: 'Unbekannt', tone: 'warn', sub: 'Bitte Verpackung selbst prüfen' },
+export const STATUS_META: Record<GlutenStatus, { label: string; short: string; tone: 'safe' | 'info' | 'warn' | 'danger' | 'neutral'; sub: string }> = {
+  verified_gluten_free: { label: 'Glutenfrei laut Hersteller', short: 'Glutenfrei', tone: 'safe', sub: 'Der Hersteller bestätigt: glutenfrei.' },
+  unverified_gluten_free: { label: 'Keine glutenhaltigen Zutaten', short: 'Nicht bestätigt', tone: 'info', sub: 'Nicht vom Hersteller bestätigt – bei Zöliakie vorsichtig.' },
+  may_contain_gluten: { label: 'Kann Spuren von Gluten enthalten', short: 'Spuren möglich', tone: 'warn', sub: 'Für Zöliakie nicht geeignet.' },
+  contains_gluten: { label: 'Enthält Gluten', short: 'Enthält Gluten', tone: 'danger', sub: 'Bei Zöliakie nicht essen.' },
+  unknown: { label: 'Nicht sicher bewertbar', short: 'Unbekannt', tone: 'neutral', sub: 'Zutaten nicht lesbar oder widersprüchlich. Bitte Packung prüfen.' },
 }
 
 /** Hafer verträgt nicht jeder mit Zöliakie – auch glutenfreien nicht. Hinweis, wenn Hafer im Spiel ist. */

@@ -27,6 +27,14 @@
   --ws-radius-sm: 12px; --ws-radius-md: 16px; --ws-radius-lg: 24px; --ws-radius-pill: 999px;
   --ws-touch: 44px; --ws-btn-h: 56px; --ws-row-h: 52px; --ws-tabbar-h: 76px;
 
+
+  /* Einstufung (Schild-Familie): Linie/Fläche, Zeichen, Text, Hintergrund */
+  --st-ok-line: #1E6B3E; --st-ok-mark: #FFFFFF; --st-ok-text: #14532D; --st-ok-tint: #E3F1E8;
+  --st-info-line: #3F7F8C; --st-info-text: #24515B; --st-info-tint: #E2EEF0;
+  --st-warn-line: #B06A00; --st-warn-text: #8A4B00; --st-warn-tint: #FBEFD9;
+  --st-bad-line: #B42318; --st-bad-mark: #FFFFFF; --st-bad-text: #9B1C14; --st-bad-tint: #FCE7E4;
+  --st-unk-line: #4B5563; --st-unk-soft: #E5E7EB; --st-unk-text: #4B5563; --st-unk-tint: #EEF0F2;
+  --st-paper: #FFFFFF;
   color-scheme: light dark;
   font-family: 'Archivo', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
@@ -38,6 +46,12 @@
     --ws-warn-bg: #4D3410; --ws-warn-fg: #FFE0B0; --ws-warn-banner: #4D3410;
     --ws-danger-bg: #4A1F1C; --ws-danger-fg: #FFA59A; --ws-danger-banner: #5A1F1A;
     --ws-banner-text: #FFFFFF;
+    --st-ok-line: #5CC98A; --st-ok-mark: #0F1A14; --st-ok-text: #A7F3C4; --st-ok-tint: #173B2C;
+    --st-info-line: #6FB3C0; --st-info-text: #A9D9E2; --st-info-tint: #18333A;
+    --st-warn-line: #F0B54A; --st-warn-text: #F5CD80; --st-warn-tint: #3A2C12;
+    --st-bad-line: #F97066; --st-bad-mark: #2A0E0C; --st-bad-text: #FDA29B; --st-bad-tint: #4A1F1C;
+    --st-unk-line: #C4CAD4; --st-unk-soft: #2A3542; --st-unk-text: #DDE2E9; --st-unk-tint: #222C37;
+    --st-paper: #12232A;
   }
 }
 
@@ -325,3 +339,19 @@ button.job-open { border-radius: 0; text-align: left; }
 .pending-line { display: flex; align-items: center; gap: var(--ws-space-2); margin-top: 4px; }
 .approval-row { display: flex; flex-direction: column; gap: var(--ws-space-2); padding: var(--ws-space-3) 0; }
 .approval-row .inbox-text { display: flex; flex-direction: column; }
+
+/* Einstufung: Farben je Status (Chips, Banner, Symbol) */
+.st-verified_gluten_free { --s-line: var(--st-ok-line); --s-mark: var(--st-ok-mark); --s-text: var(--st-ok-text); --s-tint: var(--st-ok-tint); }
+.st-unverified_gluten_free { --s-line: var(--st-info-line); --s-text: var(--st-info-text); --s-tint: var(--st-info-tint); }
+.st-may_contain_gluten { --s-line: var(--st-warn-line); --s-text: var(--st-warn-text); --s-tint: var(--st-warn-tint); }
+.st-contains_gluten { --s-line: var(--st-bad-line); --s-mark: var(--st-bad-mark); --s-text: var(--st-bad-text); --s-tint: var(--st-bad-tint); }
+.st-unknown { --s-line: var(--st-unk-line); --s-soft: var(--st-unk-soft); --s-text: var(--st-unk-text); --s-tint: var(--st-unk-tint); }
+[class*='st-'] { --s-paper: var(--st-paper); }
+.chip-status[class*='st-'] { background: var(--s-tint); color: var(--s-text); height: 34px; font-size: 15px; gap: 6px; }
+.status-icon { flex: none; }
+.banner[class*='st-'] { background: var(--s-tint); }
+.banner[class*='st-'] .verdict { color: var(--s-text); }
+.banner[class*='st-'] .banner-sub { color: var(--ws-text); opacity: 1; }
+.banner[class*='st-'] .banner-icon { width: auto; height: auto; background: none; border-radius: 0; }
+.cert-badge { display: inline-block; margin-top: 8px; padding: 2px 10px; border-radius: 10px; border: 2px solid #B8862A; font-size: 14px; font-weight: 700; color: var(--ws-text); }
+@media (prefers-color-scheme: dark) { .cert-badge { border-color: #E0A93B; } }

@@ -135,7 +135,7 @@ export function ProductDetail({
           )}
         </div>
       )}
-      <Verdict result={result} onClose={onBack}>
+      <Verdict result={result} onClose={onBack} certified={product.certified_label}>
         {result.status !== 'contains_gluten' && oatNote(product.name, product.ingredients_text) && <p className="notice-box warn">{oatNote(product.name, product.ingredients_text)}</p>}
       </Verdict>
 

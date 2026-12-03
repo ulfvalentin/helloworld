@@ -185,7 +185,7 @@ function FoundProduct({ product, onNext, onOpen, onRecheck }: { product: Product
         Schon geprüft: <strong>{product.name ?? 'Unbenanntes Produkt'}</strong>
         {product.brand ? ` (${product.brand})` : ''}
       </p>
-      <Verdict result={result}>{result.status !== 'contains_gluten' && oatNote(product.name, product.ingredients_text) && <p className="notice-box warn">{oatNote(product.name, product.ingredients_text)}</p>}</Verdict>
+      <Verdict result={result} certified={product.certified_label}>{result.status !== 'contains_gluten' && oatNote(product.name, product.ingredients_text) && <p className="notice-box warn">{oatNote(product.name, product.ingredients_text)}</p>}</Verdict>
       <button type="button" className="primary" onClick={onNext}>
         Nächstes Produkt prüfen
       </button>
