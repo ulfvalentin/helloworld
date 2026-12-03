@@ -355,3 +355,41 @@ button.job-open { border-radius: 0; text-align: left; }
 .banner[class*='st-'] .banner-icon { width: auto; height: auto; background: none; border-radius: 0; }
 .cert-badge { display: inline-block; margin-top: 8px; padding: 2px 10px; border-radius: 10px; border: 2px solid #B8862A; font-size: 14px; font-weight: 700; color: var(--ws-text); }
 @media (prefers-color-scheme: dark) { .cert-badge { border-color: #E0A93B; } }
+
+/* Datenbank-Liste: Foto links, Name (max. 2 Zeilen), Marke, Status mit Schild; Filter als Chips */
+.search-input { height: 52px; font-size: 17px; }
+.search-input::placeholder { color: #6B7280; opacity: 1; }
+@media (prefers-color-scheme: dark) { .search-input::placeholder { color: #9AA4B2; } }
+.filter-chips { display: flex; gap: var(--ws-space-2); overflow-x: auto; margin: 0 calc(var(--ws-space-5) * -1); padding: 2px var(--ws-space-5) 4px; scrollbar-width: none; }
+.filter-chips::-webkit-scrollbar { display: none; }
+.filter-chips button { flex: none; min-height: 40px; height: 40px; padding: 0 14px; border-radius: 20px; font-size: 15px; font-weight: 700; gap: 6px; white-space: nowrap; }
+.filter-chips button.active { background: #1B2B3A; color: #FFFFFF; box-shadow: none; }
+@media (prefers-color-scheme: dark) { .filter-chips button.active { background: #E0A93B; color: #1B2B3A; } }
+.list-count { margin: 0; font-size: 15px; color: var(--ws-text-2); }
+.product-list { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
+.product-list button.product-row { justify-content: flex-start; align-items: center; gap: var(--ws-space-3); padding: var(--ws-space-3); }
+.product-list button.product-row:focus-visible { outline: 3px solid #E0A93B; outline-offset: 2px; }
+.product-thumb { flex: none; width: 56px; height: 56px; border-radius: 8px; object-fit: cover; background: #E9E6DF; display: grid; place-items: center; font-size: 22px; font-weight: 800; color: #6B7280; }
+@media (prefers-color-scheme: dark) { .product-thumb { background: #26323F; color: #9AA4B2; } }
+.product-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.product-row-text strong { font-size: 17px; line-height: 1.25; font-weight: 800; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.product-row-brand { margin-top: 2px; font-size: 15px; color: #5B6673; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+@media (prefers-color-scheme: dark) { .product-row-brand { color: #A7B0BB; } }
+.product-row-status { margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 800; color: var(--s-text); }
+.product-row-chevron { flex: none; font-size: 22px; color: #9AA4B2; }
+@media (prefers-color-scheme: dark) { .product-row-chevron { color: #6B7685; } }
+.filter-chips button.active .status-icon { --s-paper: transparent; }
+.filter-chips button.active .status-icon { --s-line: currentColor; --s-mark: #1B2B3A; --s-paper: transparent; --s-soft: transparent; }
+@media (prefers-color-scheme: light) { .filter-chips button.active .status-icon { --s-mark: #1B2B3A; } }
+@media (prefers-color-scheme: dark) { .filter-chips button.active .status-icon { --s-mark: #E0A93B; } }
+.product-thumb.placeholder { color: #5B6673; background: #E9E6DF; }
+@media (prefers-color-scheme: dark) { .product-thumb.placeholder { color: #C4CAD4; background: #2A3542; } }
+.filter-wrap { position: relative; }
+.filter-wrap::after { content: ''; position: absolute; top: 0; bottom: 4px; right: calc(var(--ws-space-5) * -1); width: 24px; pointer-events: none; background: linear-gradient(to right, transparent, var(--ws-bg)); }
+.product-row-chevron { font-size: 20px; color: #8A94A0; }
+@media (prefers-color-scheme: dark) { .product-row-chevron { color: #7D8896; } }
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ws-space-2); }
+.list-count { display: flex; align-items: center; gap: var(--ws-space-2); }
+.list-count .text-button { min-height: 44px; padding: 0; font-size: 15px; color: var(--ws-accent-text); }
+.sort-select select { height: 44px; min-height: 44px; font-size: 15px; padding: 0 var(--ws-space-2); width: auto; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
