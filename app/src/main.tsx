@@ -1,3 +1,4 @@
+import './lib/install'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 // Archivo self-hosted statt Google Fonts (DSGVO): Fließtext 400–600, Titel 700–800, Urteil 900

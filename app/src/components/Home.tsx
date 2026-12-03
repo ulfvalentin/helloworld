@@ -5,6 +5,7 @@ import type { Product } from '../types'
 import { DatabaseIcon, MailIcon, ScanLineIcon } from './icons'
 import { displayBrand, displayName, Thumb } from './ProductList'
 import { StatusIcon } from './statusIcons'
+import { InstallButton } from './InstallButton'
 
 export type HomeTarget = 'scan' | 'list' | 'email'
 
@@ -59,6 +60,7 @@ export function Home({
           </button>
         )
       })}
+      <InstallButton />
       {recent.length > 0 && onOpenProduct && (
         <section className="stack recent" aria-label="Zuletzt geprüft">
           <h2 className="recent-title">Zuletzt geprüft</h2>
