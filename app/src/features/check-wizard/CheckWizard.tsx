@@ -1,5 +1,5 @@
 import { track } from '../../lib/track'
-import { ruleFor } from '../../lib/rules'
+import { rulesFor } from '../../lib/rules'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CameraIcon, CheckIcon, LoaderIcon, MinusIcon, SearchIcon } from '../../components/icons'
 import { Verdict } from '../../components/Verdict'
@@ -179,7 +179,7 @@ function FoundProduct({ product, onNext, onOpen, onRecheck, isAdmin }: { product
   const result = useMemo(
     () =>
       classify({
-        manufacturerRule: ruleFor(product),
+        ...rulesFor(product),
         ingredientsText: product.ingredients_text,
         labelText: product.label_text,
         certifiedLabel: product.certified_label,
@@ -565,7 +565,7 @@ function JobRow({ job: j, onOpen, onRemove, onRetry }: { job: CheckJob; onOpen: 
     () =>
       j.draft
         ? classify({
-            manufacturerRule: ruleFor(j.draft.input),
+            ...rulesFor(j.draft.input),
             ingredientsText: j.draft.input.ingredients_text,
             labelText: j.draft.input.label_text,
             certifiedLabel: j.draft.input.certified_label,

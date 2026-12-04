@@ -9,6 +9,7 @@ export interface EmailProduct {
   name: string
   brand: string
   barcode: string
+  article_number?: string
   /** yes: glutenfrei bestätigt · no: nicht glutenfrei / Spuren möglich · unclear: keine eindeutige Aussage */
   verdict: 'yes' | 'no' | 'unclear'
   /** wörtlicher Satz aus der Mail, auf dem die Aussage beruht */
@@ -56,6 +57,7 @@ export const SCHEMA = {
           name: { type: 'string', description: 'Produktname ohne Marke, so genau wie in der Mail' },
           brand: { type: 'string', description: 'Marke des Produkts' },
           barcode: { type: 'string', description: 'EAN/GTIN, nur Ziffern; leer, wenn nicht genannt' },
+          article_number: { type: 'string', description: 'Artikel-/Produktnummer des Händlers oder Herstellers; leer, wenn nicht genannt' },
           verdict: { type: 'string', enum: ['yes', 'no', 'unclear'] },
           quote: { type: 'string', description: 'Wörtlicher Satz aus der Mail, auf dem die Einstufung beruht' },
         },
@@ -75,6 +77,9 @@ Für jedes Produkt, über das die Firma etwas zu Gluten sagt:
 Gilt eine Aussage für eine ganze Produktreihe mit einzeln genannten Sorten, nimm jede Sorte als eigenes Produkt.
 Sagt die Firma etwas über ihr ganzes Sortiment (z. B. „alle unsere Produkte sind glutenfrei“), setze applies_to_all und
 zitiere den Satz in scope_quote; einzeln genannte Produkte trotzdem in products aufführen.
+applies_to_all nur setzen, wenn die Firma für das ganze Sortiment ausdrücklich Glutenfreiheit zusichert. Nennt sie nur
+einzelne Produkte (etwa mit Barcode oder Artikelnummer) als glutenfrei, ist applies_to_all false, und alle anderen
+Produkte sind NICHT bestätigt. Barcode (EAN) und Artikelnummer genau so übernehmen, wie sie in der Mail stehen.
 Erfinde nichts: Felder, die nicht in der Mail stehen, bleiben leer. Zitate wörtlich übernehmen.`
 
 const MAX_TEXT = 40000

@@ -19,6 +19,11 @@ export interface ClassificationInput {
    */
   manufacturerRule?: { manufacturer: string; quote?: string | null } | null
   /**
+   * Freigegebene Aussage des Herstellers für sein ganzes Sortiment („alle Produkte glutenfrei“).
+   * Zählt wie eine Herstellerbestätigung (6 Monate ab `confirmed_at`); eine Absage zu diesem Produkt geht vor.
+   */
+  manufacturerRange?: { manufacturer: string; quote?: string | null; confirmed_at: string } | null
+  /**
    * false: Die Zutatenliste wurde unsicher gelesen. „Keine glutenhaltigen Zutaten“ ist dann nicht
    * belastbar und wird zu „Unbekannt“. Gefundene Gluten-Wörter und Spurenhinweise zählen weiterhin.
    */
@@ -222,6 +227,10 @@ export function classify(input: ClassificationInput): Classification {
     b.confirmed_at.localeCompare(a.confirmed_at),
   )[0]
   const manufacturerDenied = latestAny && !latestAny.confirms_gluten_free
+  // Sortiment-Aussage des Herstellers: gilt, solange sie nicht abgelaufen ist
+  const range = input.manufacturerRange
+  const rangeUntil = range ? addMonths(new Date(range.confirmed_at + 'T00:00:00Z'), CONFIRMATION_VALID_MONTHS) : null
+  const rangeValid = Boolean(range && rangeUntil && rangeUntil.getTime() >= now.getTime())
 
   // --- Zertifizierung ---
   const certifiedByText = CERTIFICATION_TEXT.test(text)
@@ -244,7 +253,7 @@ export function classify(input: ClassificationInput): Classification {
   }
 
   // 1) Sicher glutenfrei lt. Hersteller (Logo oder Herstellerbestätigung)
-  if (!manufacturerDenied && (certified || confirmationValid)) {
+  if (!manufacturerDenied && (certified || confirmationValid || rangeValid)) {
     if (certified) {
       add('Zertifizierungslogo (durchgestrichene Ähre) auf der Verpackung bestätigt.')
     }
@@ -253,12 +262,25 @@ export function classify(input: ClassificationInput): Classification {
         `Hersteller hat am ${latest.confirmed_at} Glutenfreiheit bestätigt (gültig bis ${confirmationValidUntil}).`,
       )
     }
+    if (!confirmationValid && rangeValid && range) {
+      add(
+        `${range.manufacturer} hat am ${range.confirmed_at} Glutenfreiheit für das ganze Sortiment bestätigt (gültig bis ${formatDate(rangeUntil!)})${range.quote ? `: „${range.quote}“` : '.'}`,
+      )
+    }
     if (glutenSources.length) {
       add(
         `Hinweis: Zutatenliste nennt ${glutenSources.join(', ')} – bei zertifizierten Produkten unter 20 ppm (z. B. glutenfreie Weizenstärke).`,
       )
     }
-    return { status: 'verified_gluten_free', reasons, explanation, glutenFindings, glutenSources, traces, confirmationValidUntil }
+    return {
+      status: 'verified_gluten_free',
+      reasons,
+      explanation,
+      glutenFindings,
+      glutenSources,
+      traces,
+      confirmationValidUntil: confirmationValid || !rangeValid ? confirmationValidUntil : formatDate(rangeUntil!),
+    }
   }
 
   if (manufacturerDenied) {

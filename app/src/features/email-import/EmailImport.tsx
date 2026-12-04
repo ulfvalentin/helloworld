@@ -6,7 +6,9 @@ import { contactDomain } from '../../lib/contact'
 import { lookupManufacturer } from '../../lib/manufacturer'
 import { repository } from '../../lib/repository'
 import { approveConfirmation, listPending, type PendingConfirmation } from '../../lib/approvals'
-import { EMPTY_INPUT } from '../../lib/runCheck'
+import { isValidEan } from '../../lib/ean'
+import { addRule } from '../../lib/rules'
+import { EMPTY_INPUT, stripProduct } from '../../lib/runCheck'
 import type { Product } from '../../types'
 import { analyzeEmail, type EmailAnalysis, type MailProduct } from './analyzeEmail'
 import { completeFromManufacturer } from './completeProduct'
@@ -32,6 +34,8 @@ async function findCandidates(p: Pick<MailProduct, 'name' | 'brand' | 'barcode'>
     return wanted.filter((w) => have.has(w)).length / Math.max(wanted.length, 1)
   }
   return [...found.values()]
+    // Nennt die Mail einen Barcode, darf nur ein Produkt mit genau diesem (oder noch ohne) Barcode ergänzt werden
+    .filter((x) => !(p.barcode && x.barcode && x.barcode !== p.barcode))
     .filter((x) => (p.barcode && x.barcode === p.barcode) || score(x) >= 0.5)
     .sort((a, b) => score(b) - score(a))
     .slice(0, 5)
@@ -206,6 +210,8 @@ export function EmailImport({
   const [domain, setDomain] = useState('')
   const [date, setDate] = useState(today())
   const [mailNote, setMailNote] = useState('')
+  /** Aussage „ganzes Sortiment“ als Regel für alle Produkte des Herstellers hinterlegen */
+  const [saveRange, setSaveRange] = useState(true)
   const [contactName, setContactName] = useState('')
   const [contactEmail, setContactEmail] = useState('')
   const [contact, setContact] = useState('')
@@ -326,6 +332,13 @@ export function EmailImport({
     const email = contactEmail.trim() || null
     try {
       const ids: { id: string; confirmations: Product['confirmations'] }[] = []
+      // Zuerst prüfen: Barcode aus der Mail und Barcode des gewählten Produkts müssen übereinstimmen
+      for (const r of chosen) {
+        const code = r.barcode.trim()
+        const target = r.candidates.find((c) => c.id === r.target)
+        if (code && target?.barcode && target.barcode !== code)
+          throw new Error(`Der Barcode in der Mail (${code}) passt nicht zu „${target.name}“ (${target.barcode}). Bitte „neu anlegen“ wählen oder den Barcode prüfen.`)
+      }
       for (const r of chosen) {
         let id = r.target === 'new' ? null : r.target
         if (!id) {
@@ -336,6 +349,11 @@ export function EmailImport({
             barcode: r.barcode.trim() || null,
           })
           id = created.id
+        } else {
+          // Vorhandenes Produkt ohne Barcode: die Nummer aus der Mail übernehmen (nur mit gültiger Prüfziffer)
+          const code = r.barcode.trim()
+          const existing = r.candidates.find((c) => c.id === id)
+          if (code && isValidEan(code) && existing && !existing.barcode) await repository.saveProduct({ ...stripProduct(existing), barcode: code }, id)
         }
         const done = await repository.addConfirmation(id, {
           confirmed_at: date,
@@ -348,6 +366,17 @@ export function EmailImport({
         })
         await repository.setContact(id, { contact_domain: dom, contact_email: email })
         ids.push({ id, confirmations: done.confirmations })
+      }
+      // Aussage über das ganze Sortiment: als Regel hinterlegen, damit sie bei künftigen Scans automatisch gilt
+      if (isAdmin && saveRange && analysis?.wholeRange && company.trim() && chosen.some((r) => r.positive)) {
+        await addRule({
+          rule: 'sortiment_glutenfrei',
+          manufacturer: company.trim(),
+          domain: dom,
+          quote: analysis.wholeRange,
+          source_url: null,
+          confirmed_at: date,
+        }).catch(() => undefined)
       }
       track('confirmation_saved', { products: chosen.length, confirmed: chosen.filter((r) => r.positive).length, source: fromInbox ? 'posteingang' : 'manuell', ki: analysis?.source === 'ki' })
       if (fromInbox) {
@@ -584,6 +613,12 @@ export function EmailImport({
                 <strong>Für das ganze Sortiment:</strong> „{analysis.wholeRange}“
               </p>
             )}
+            {analysis.wholeRange && isAdmin && (
+              <label className="check-row">
+                <input type="checkbox" checked={saveRange} onChange={(e) => setSaveRange(e.target.checked)} />
+                <span>Für alle Produkte von {company || 'diesem Hersteller'} merken (gilt 6 Monate, auch für später gescannte Produkte)</span>
+              </label>
+            )}
             {rows.length === 1 && !rows[0].name.trim() && rows[0].target === 'new' && (
               <label>
                 Welches Produkt? (z. B. Bio Haferflocken)
@@ -738,6 +773,7 @@ export function EmailImport({
                     <label>
                       Barcode
                       <input inputMode="numeric" value={r.barcode} onChange={(e) => update(r.key, { barcode: e.target.value.replace(/\D/g, '') })} />
+                      {r.barcode && !isValidEan(r.barcode) && <small className="error">Prüfziffer stimmt nicht – Nummer bitte kontrollieren.</small>}
                     </label>
                   </div>
                   <label>

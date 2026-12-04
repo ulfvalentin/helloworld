@@ -1,5 +1,5 @@
 import { track } from '../../lib/track'
-import { ruleFor, useRulesVersion } from '../../lib/rules'
+import { rulesFor, useRulesVersion } from '../../lib/rules'
 import { useMemo, useState } from 'react'
 import { PencilIcon, SearchIcon } from '../../components/icons'
 import { CheckProgress } from '../../components/CheckProgress'
@@ -64,7 +64,7 @@ export function ScanPage({
   const result = useMemo(
     () =>
       classify({
-        manufacturerRule: ruleFor(input),
+        ...rulesFor(input),
         ingredientsText: input.ingredients_text,
         labelText: input.label_text,
         certifiedLabel: input.certified_label,
