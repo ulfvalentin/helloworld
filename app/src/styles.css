@@ -30,7 +30,7 @@
 
   /* Einstufung (Schild-Familie): Linie/Fläche, Zeichen, Text, Hintergrund */
   --st-ok-line: #1E6B3E; --st-ok-mark: #FFFFFF; --st-ok-text: #14532D; --st-ok-tint: #E3F1E8;
-  --st-info-line: #3F7F8C; --st-info-text: #24515B; --st-info-tint: #E2EEF0;
+  --st-info-line: #5A6B7B; --st-info-text: #3A4A5A; --st-info-tint: #ECEFF2;
   --st-warn-line: #B06A00; --st-warn-text: #8A4B00; --st-warn-tint: #FBEFD9;
   --st-bad-line: #B42318; --st-bad-mark: #FFFFFF; --st-bad-text: #9B1C14; --st-bad-tint: #FCE7E4;
   --st-unk-line: #4B5563; --st-unk-soft: #E5E7EB; --st-unk-text: #4B5563; --st-unk-tint: #EEF0F2;
@@ -47,7 +47,7 @@
     --ws-danger-bg: #4A1F1C; --ws-danger-fg: #FFA59A; --ws-danger-banner: #5A1F1A;
     --ws-banner-text: #FFFFFF;
     --st-ok-line: #5CC98A; --st-ok-mark: #0F1A14; --st-ok-text: #A7F3C4; --st-ok-tint: #173B2C;
-    --st-info-line: #6FB3C0; --st-info-text: #A9D9E2; --st-info-tint: #18333A;
+    --st-info-line: #9FB0C0; --st-info-text: #C9D5E0; --st-info-tint: #232C36;
     --st-warn-line: #F0B54A; --st-warn-text: #F5CD80; --st-warn-tint: #3A2C12;
     --st-bad-line: #F97066; --st-bad-mark: #2A0E0C; --st-bad-text: #FDA29B; --st-bad-tint: #4A1F1C;
     --st-unk-line: #C4CAD4; --st-unk-soft: #2A3542; --st-unk-text: #DDE2E9; --st-unk-tint: #222C37;
@@ -454,7 +454,7 @@ details.details-card[open] > summary::after { content: '▾'; }
 /* Einführung beim ersten Öffnen */
 .onboarding { position: fixed; inset: 0; z-index: 30; background: var(--ws-bg); display: flex; flex-direction: column; max-width: 480px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + var(--ws-space-4)) var(--ws-space-5) calc(env(safe-area-inset-bottom) + var(--ws-space-4)); }
 .onb-top { display: flex; justify-content: space-between; align-items: center; min-height: 48px; }
-.onb-content { flex: 1; overflow-y: auto; padding: var(--ws-space-3) 0; animation: fadein 0.35s ease; }
+.onb-content { flex: 1; overflow-y: auto; padding: var(--ws-space-3) 0 var(--ws-space-5); animation: fadein 0.35s ease; }
 .onb-content h1 { font-size: 28px; outline: none; }
 .onb-art { display: flex; justify-content: center; padding: var(--ws-space-5) 0; }
 .onb-art svg, .onb-art img { max-width: 180px; height: auto; }
@@ -588,3 +588,84 @@ details.details-card[open] > summary::after { content: '▾'; }
 @keyframes onb-in-next { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
 @keyframes onb-in-back { from { opacity: 0; transform: translateX(-36px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .onb-content.slide-next, .onb-content.slide-back { animation: fadein 0.2s ease; } }
+
+/* Wheat Shield Coins */
+.coin-pill { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px 0 8px; border-radius: 22px; background: #FBEFD5; box-shadow: inset 0 0 0 1.5px #B8862A; color: #1B2B3A; font-size: 16px; font-weight: 700; }
+.coin-pill strong { font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.coin-pill-chevron { color: #8A6420; font-size: 20px; line-height: 1; }
+@media (prefers-color-scheme: dark) { .coin-pill { background: #3A2E14; box-shadow: inset 0 0 0 1.5px #E0A93B; color: #F6F4EF; } .coin-pill-chevron { color: #E0A93B; } }
+.coin-row { display: flex; }
+.coin-balance { display: flex; align-items: center; gap: var(--ws-space-4); padding: var(--ws-space-3); border-radius: var(--ws-radius-md); background: var(--st-warn-tint); }
+.coin-balance span { display: flex; flex-direction: column; }
+.coin-balance strong { font-size: 40px; line-height: 1; font-weight: 900; font-variant-numeric: tabular-nums; }
+.coin-balance small { font-size: 16px; color: var(--ws-text-2); }
+.coins-dialog { max-height: 85vh; overflow-y: auto; }
+.coins-dialog h2 { margin: 0; font-size: 22px; }
+.coin-rules, .coin-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ws-space-2); }
+.coin-rules li { display: flex; align-items: center; gap: var(--ws-space-3); }
+.coin-rules strong { flex: none; min-width: 52px; text-align: center; padding: 4px 0; border-radius: 12px; background: #E0A93B; color: #1B2B3A; font-size: 18px; font-weight: 900; }
+.coin-history li { display: flex; justify-content: space-between; align-items: center; gap: var(--ws-space-3); border-top: 1px solid var(--ws-border); padding-top: var(--ws-space-2); }
+.coin-history li span { display: flex; flex-direction: column; }
+.coin-history small { font-size: 15px; color: var(--ws-text-2); }
+.coin-history strong { color: var(--st-warn-text); font-size: 18px; }
+.coin-celebration { display: flex; align-items: center; gap: var(--ws-space-3); min-height: 72px; padding-top: var(--ws-space-2); padding-bottom: var(--ws-space-2); background: var(--st-warn-tint); box-shadow: inset 0 0 0 1px #E8D3A0; }
+.coin-celebration > span { flex: 1; display: flex; flex-direction: column; }
+.coin-celebration strong { font-size: 20px; font-weight: 900; }
+.coin-celebration small { font-size: 16px; }
+.coin-toast { position: fixed; top: calc(env(safe-area-inset-top) + 12px); left: 50%; transform: translateX(-50%); z-index: 40; display: inline-flex; align-items: center; gap: 10px; padding: 8px 18px 8px 10px; border-radius: 26px; background: #1B2B3A; color: #FFFFFF; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); animation: coin-toast-in 0.35s ease-out; }
+.coin-toast strong { font-size: 20px; font-weight: 900; }
+@keyframes coin-toast-in { from { opacity: 0; transform: translate(-50%, -16px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.coin-spin { animation: coin-flip 2.4s ease-in-out 1; }
+@keyframes coin-flip { 0% { transform: rotateY(0); } 70% { transform: rotateY(360deg); } 100% { transform: rotateY(360deg); } }
+@media (prefers-reduced-motion: reduce) { .coin-toast { animation: none; } .coin-spin { animation: none; } }
+
+/* Meine E-Mails (Nutzer) */
+.my-mail-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.my-mail-list li { display: flex; flex-direction: column; gap: 2px; padding: var(--ws-space-3) 0; border-top: 1px solid var(--ws-border); }
+.my-mail-list li strong { overflow-wrap: anywhere; }
+.mail-status { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 16px; margin-top: 4px; }
+.mail-status.ok { color: var(--st-ok-text); }
+.mail-status.pending { color: var(--st-info-text); }
+.mail-status.off { color: var(--ws-text-2); }
+
+/* Meine E-Mails (Nutzer) */
+.my-mail-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.my-mail-list li { display: flex; flex-direction: column; gap: 2px; padding: var(--ws-space-3) 0; border-top: 1px solid var(--ws-border); }
+.my-mail-list li strong { overflow-wrap: anywhere; }
+.mail-status { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 16px; margin-top: 4px; }
+.mail-status.ok { color: var(--st-ok-text); }
+.mail-status.pending { color: var(--st-info-text); }
+.mail-status.off { color: var(--ws-text-2); }
+.onb-coin-badge { flex: none; min-width: 56px; text-align: center; padding: 6px 0; border-radius: 14px; background: #E0A93B; color: #1B2B3A; font-size: 22px; font-weight: 900; }
+.onb-steps li > .onb-coin-badge { margin-top: 0; }
+
+.coins-dialog h3 { font-size: 18px; }
+.onb-art:has(.coin-icon) { padding: var(--ws-space-6) 0; }
+
+/* Runde 2: Dialoge scrollen sicher, Coin-Details */
+.dialog { max-height: calc(100dvh - 48px); overflow-y: auto; }
+.coins-dialog { max-height: calc(100dvh - 48px); }
+.coins-dialog > .primary { position: sticky; bottom: 0; }
+.coins-dialog .icon-button { width: 44px; height: 44px; box-shadow: inset 0 0 0 1px var(--ws-border); }
+.coin-toast.neutral { background: #E6EEF3; color: #1B2B3A; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); padding: 12px 20px; }
+.coin-toast.neutral strong { font-size: 16px; font-weight: 700; }
+@media (prefers-color-scheme: dark) {
+  .coin-celebration { background: #2A2414; box-shadow: inset 0 0 0 1px #6B5A2E; }
+  .coin-toast.neutral { background: #1E2D3A; color: #F3F1EC; }
+}
+
+
+/* Senior-Review: größere Schrift, ruhigere Hinweise */
+label { font-size: 16px; }
+.product-row-brand { font-size: 16px; }
+.list-count { font-size: 16px; }
+.card > h3.label, .label { font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--ws-text-2); }
+.product-row-status { align-items: flex-start; }
+.product-row-status .status-icon { margin-top: 2px; }
+button:disabled { opacity: 0.7; }
+.home-tile.main { box-shadow: inset 0 0 0 2px var(--ws-gold); }
+.nav-dot.green { background: var(--ws-gold); }
+.tile-badge { color: var(--ws-gold-text); }
+.tile-badge .new-dot { background: var(--ws-gold); }
+
+.install-card .primary { background: var(--ws-surface); color: var(--ws-text); border: 1px solid var(--ws-border, #D6D1C4); }

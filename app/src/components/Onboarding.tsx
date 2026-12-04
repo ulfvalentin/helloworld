@@ -2,6 +2,8 @@ import { track } from '../lib/track'
 import { useEffect, useRef, useState } from 'react'
 import { STATUS_META } from '../lib/classify'
 import type { GlutenStatus } from '../types'
+import { CoinIcon } from './CoinIcon'
+import { COIN_DAILY_LIMIT, COIN_RULES } from '../lib/coins'
 import { CameraIcon, DatabaseIcon, MailIcon, ScanLineIcon, SearchIcon } from './icons'
 import { LogoStacked } from './Logo'
 import { StatusIcon } from './statusIcons'
@@ -49,7 +51,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           <div className="onb-art">
             <LogoStacked />
           </div>
-          <p className="lead">Die App hilft dir, Lebensmittel bei Zöliakie schnell einzuschätzen: Enthält das Produkt Gluten – oder ist es sicher?</p>
+          <p className="lead">Die App hilft dir einzuschätzen, ob ein Lebensmittel Gluten enthält. Sie ersetzt keine eigene Prüfung beim Einkauf.</p>
         </>
       ),
     },
@@ -96,7 +98,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
               </li>
             ))}
           </ul>
-          <p className="small">Nur das grüne Schild mit Haken heißt „sicher“. Im Zweifel zeigt die App die vorsichtigere Stufe.</p>
+          <p className="small">Nur das grüne Schild mit Haken heißt: Der Hersteller bestätigt glutenfrei. Alles andere ist Vorsicht.</p>
         </>
       ),
     },
@@ -122,6 +124,33 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             </span>
           </li>
         </ul>
+      ),
+    },
+    {
+      title: 'Sammle Coins',
+      body: (
+        <>
+          <div className="onb-art">
+            <CoinIcon size={120} className="coin-spin" />
+          </div>
+          <ul className="onb-steps">
+            <li>
+              <span className="onb-coin-badge">+{COIN_RULES.scan}</span>
+              <span>
+                <strong>Neues Produkt prüfen</strong>
+                <small>Für jedes neue Produkt, das du speicherst, bekommst du einen Wheat Shield Coin (bis zu {COIN_DAILY_LIMIT} pro Tag).</small>
+              </span>
+            </li>
+            <li>
+              <span className="onb-coin-badge">+{COIN_RULES.email}</span>
+              <span>
+                <strong>Hersteller-Mail weiterleiten</strong>
+                <small>Wird sie von einem Admin übernommen, gibt es {COIN_RULES.email} Coins.</small>
+              </span>
+            </li>
+          </ul>
+          <p className="small">Deinen Stand siehst du immer oben auf der Startseite.</p>
+        </>
       ),
     },
   ]

@@ -1,3 +1,4 @@
+import { demoAward } from '../../lib/coins'
 import { supabase } from '../../lib/supabase'
 
 /** Eine an Wheat Shield weitergeleitete Mail im Posteingang (Tabelle `inbound_emails`). */
@@ -48,7 +49,10 @@ function demoUpdate(id: string, p: Partial<InboxMail>) {
 }
 
 export async function markInbox(id: string, status: 'erledigt' | 'verworfen'): Promise<void> {
-  if (!supabase) return demoUpdate(id, { status })
+  if (!supabase) {
+    if (status === 'erledigt') demoAward('email', id)
+    return demoUpdate(id, { status })
+  }
   const user = (await supabase.auth.getUser()).data.user
   const { error } = await supabase
     .from('inbound_emails')
@@ -79,4 +83,33 @@ export async function markOpened(id: string): Promise<void> {
 export async function countNewInbox(): Promise<number> {
   const { ready, mails } = await listInbox().catch(() => ({ ready: false, mails: [] as InboxMail[] }))
   return ready ? mails.filter((m) => !m.opened_at).length : 0
+}
+
+/** Eine vom Nutzer weitergeleitete Mail mit Stand der Bearbeitung („Meine E-Mails“). */
+export interface MyMail {
+  id: string
+  received_at: string
+  subject: string | null
+  status: InboxMail['status']
+}
+
+/** Wie die App den Stand einer weitergeleiteten Mail erklärt. */
+export function mailStatusInfo(status: InboxMail['status']): { label: string; hint: string; tone: 'pending' | 'ok' | 'off' } {
+  if (status === 'erledigt') return { label: 'Übernommen', hint: 'In der Datenbank eingetragen. Danke – das gab 10 Coins.', tone: 'ok' }
+  if (status === 'verworfen') return { label: 'Nicht übernommen', hint: 'Die Mail wurde nicht verwendet. Du kannst gern eine neue weiterleiten.', tone: 'off' }
+  return { label: 'In Prüfung', hint: 'Ein Admin schaut sich die Mail an.', tone: 'pending' }
+}
+
+/** Alle Mails, die der angemeldete Nutzer weitergeleitet hat, neueste zuerst. */
+export async function listMyMails(): Promise<MyMail[] | null> {
+  if (!supabase) return demoMails().map(({ id, received_at, subject, status }) => ({ id, received_at, subject, status }))
+  const user = (await supabase.auth.getUser()).data.user
+  if (!user) return null
+  const { data, error } = await supabase
+    .from('inbound_emails')
+    .select('id, received_at, subject, status')
+    .eq('forwarded_by', user.id)
+    .order('received_at', { ascending: false })
+    .limit(50)
+  return error ? null : ((data ?? []) as MyMail[])
 }

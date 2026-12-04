@@ -7,6 +7,8 @@ import { Login } from './components/Login'
 import { LogoHorizontal, LogoStacked } from './components/Logo'
 import { ProductDetail } from './components/ProductDetail'
 import { Home } from './components/Home'
+import { CoinToast } from './components/Coins'
+import { COIN_DAILY_LIMIT, freshEmailCoins, getLastSeen, setLastSeen, useCoins } from './lib/coins'
 import { UsageStats } from './features/stats/UsageStats'
 import { UpdateDialog } from './components/UpdateDialog'
 import { useAppUpdate } from './lib/update'
@@ -75,6 +77,25 @@ export default function App() {
   /** Zuletzt mit „Speichern – nächstes Produkt“ gespeichert: Schritt 1 bestätigt es sichtbar */
   const [lastSaved, setLastSaved] = useState<Product | null>(null)
   const [confirmRestart, setConfirmRestart] = useState(false)
+  // Wheat Shield Coins: Kontostand, Einblendung nach dem Speichern, Hinweis auf neue Mail-Coins
+  const { coins, refresh: refreshCoins } = useCoins(session !== undefined && !(supabase && session === null))
+  const [coinToast, setCoinToast] = useState<{ amount: number; text?: string } | null>(null)
+  /** Kontostand vor dem Speichern: Erst wenn er nach dem Neuladen wirklich gestiegen ist, wird „+n Coins“ gezeigt */
+  const pendingEarn = useRef<number | null>(null)
+  const [, setCelebrated] = useState(0) // erzwingt neues Zeichnen nach „Gesehen“
+  const celebrate = coins ? freshEmailCoins(coins.events, getLastSeen()) : []
+  const earnCoins = (amount = 0) => {
+    if (amount <= 0 || !coins) return
+    pendingEarn.current = coins.total
+    // Die Datenbank vergibt den Coin beim Speichern – kurz danach den Stand neu laden
+    setTimeout(refreshCoins, 600)
+  }
+  useEffect(() => {
+    if (!coins || pendingEarn.current === null) return
+    const gained = coins.total - pendingEarn.current
+    pendingEarn.current = null
+    setCoinToast(gained > 0 ? { amount: gained } : { amount: 0, text: `Heute schon ${COIN_DAILY_LIMIT} Produkte – morgen gibt es wieder Coins` })
+  }, [coins])
   const update = useAppUpdate()
   const [showUpdate, setShowUpdate] = useState(false)
   /** Einführung beim ersten Öffnen (nach der Anmeldung) */
@@ -197,7 +218,7 @@ export default function App() {
         ) : needsLogin ? (
           <Login />
         ) : view.kind === 'home' ? (
-          <Home onOpenProduct={(product) => setView({ kind: 'product', product })} newMails={isAdmin ? newMails : 0} reviewProducts={isAdmin ? review.products : 0} reviewNotes={isAdmin ? review.notes : 0} readyChecks={readyCount} onOpen={(kind) => (kind === 'scan' ? openScan() : setView({ kind }))} />
+          <Home coins={coins} celebrate={celebrate} onCelebrated={() => { setLastSeen(new Date().toISOString()); setCelebrated((n) => n + 1) }} onOpenProduct={(product) => setView({ kind: 'product', product })} newMails={isAdmin ? newMails : 0} reviewProducts={isAdmin ? review.products : 0} reviewNotes={isAdmin ? review.notes : 0} readyChecks={readyCount} onOpen={(kind) => (kind === 'scan' ? openScan() : setView({ kind }))} />
         ) : view.kind === 'scan' ? (
           <CheckWizard
             key={wizardKey}
@@ -217,15 +238,17 @@ export default function App() {
             photos={scan.jobs.find((j) => j.id === view.job)?.files ?? []}
             steps={scan.steps}
             checkError={scan.error}
-            onSaved={(product) => {
+            onSaved={(product, earned) => {
               if (view.job) scan.remove(view.job)
+              earnCoins(earned)
               setView({ kind: 'product', product })
             }}
             onSavedNext={
               view.draft.context.edit
                 ? undefined
-                : (product) => {
+                : (product, earned) => {
                     if (view.job) scan.remove(view.job)
+                    earnCoins(earned)
                     setLastSaved(product)
                     setView({ kind: 'scan' })
                   }
@@ -258,6 +281,7 @@ export default function App() {
           />
         )}
       </main>
+      {coinToast !== null && <CoinToast amount={coinToast.amount} text={coinToast.text} onDone={() => setCoinToast(null)} />}
       {showUpdate && <UpdateDialog notes={update.notes} onClose={() => setShowUpdate(false)} />}
       {intro && session !== undefined && !needsLogin && <Onboarding onDone={() => setIntro(false)} />}
       {confirmRestart && (
