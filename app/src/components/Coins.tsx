@@ -6,16 +6,11 @@ import { XIcon } from './icons'
 const fmt = (iso: string) => iso.slice(0, 10).replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3.$2.$1')
 const plural = (n: number) => (n === 1 ? 'Coin' : 'Coins')
 
-/** Kontostand oben auf der Startseite; ein Tipp öffnet die Erklärung. */
-export function CoinPill({ total, onClick }: { total: number; onClick: () => void }) {
+/** Münze mit Kontostand oben neben dem Konto-Symbol; blinkt, wenn neue Coins dazugekommen sind. Ein Tipp öffnet die Erklärung. */
+export function CoinButton({ total, blink, onClick }: { total: number; blink: boolean; onClick: () => void }) {
   return (
-    <button type="button" className="coin-pill" onClick={onClick} aria-label={`${total} ${plural(total)}. Details öffnen`}>
-      <CoinIcon size={28} />
-      <strong>{total}</strong>
-      <span>{plural(total)}</span>
-      <span className="coin-pill-chevron" aria-hidden="true">
-        ›
-      </span>
+    <button type="button" className={`coin-button${blink ? ' blink' : ''}`} onClick={onClick} aria-label={`${total} ${plural(total)}${blink ? ', neu dazugekommen' : ''}. Details öffnen`}>
+      <CoinIcon size={40} value={total} />
     </button>
   )
 }

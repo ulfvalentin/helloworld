@@ -7,7 +7,7 @@ import { Login } from './components/Login'
 import { LogoHorizontal, LogoStacked } from './components/Logo'
 import { ProductDetail } from './components/ProductDetail'
 import { Home } from './components/Home'
-import { CoinToast } from './components/Coins'
+import { CoinButton, CoinsDialog, CoinToast } from './components/Coins'
 import { COIN_DAILY_LIMIT, freshEmailCoins, getLastSeen, setLastSeen, useCoins } from './lib/coins'
 import { UsageStats } from './features/stats/UsageStats'
 import { UpdateDialog } from './components/UpdateDialog'
@@ -83,6 +83,15 @@ export default function App() {
   /** Kontostand vor dem Speichern: Erst wenn er nach dem Neuladen wirklich gestiegen ist, wird „+n Coins“ gezeigt */
   const pendingEarn = useRef<number | null>(null)
   const [, setCelebrated] = useState(0) // erzwingt neues Zeichnen nach „Gesehen“
+  const [coinsOpen, setCoinsOpen] = useState(false)
+  /** Münze blinkt, bis sie angetippt wird, sobald der Kontostand gestiegen ist (nicht beim ersten Laden) */
+  const [coinBlink, setCoinBlink] = useState(false)
+  const lastTotal = useRef<number | null>(null)
+  useEffect(() => {
+    if (!coins) return
+    if (lastTotal.current !== null && coins.total > lastTotal.current) setCoinBlink(true)
+    lastTotal.current = coins.total
+  }, [coins])
   const celebrate = coins ? freshEmailCoins(coins.events, getLastSeen()) : []
   const earnCoins = (amount = 0) => {
     if (amount <= 0 || !coins) return
@@ -182,6 +191,17 @@ export default function App() {
       {session !== undefined && !needsLogin && (
         <header>
           <LogoHorizontal />
+          <div className="header-actions">
+          {coins && (
+            <CoinButton
+              total={coins.total}
+              blink={coinBlink}
+              onClick={() => {
+                setCoinBlink(false)
+                setCoinsOpen(true)
+              }}
+            />
+          )}
           {supabase && session && (
             <AccountMenu
               email={session.user.email ?? null}
@@ -195,6 +215,7 @@ export default function App() {
               onUpdate={() => setShowUpdate(true)}
             />
           )}
+          </div>
         </header>
       )}
       {repository.mode === 'local' && (
@@ -218,7 +239,7 @@ export default function App() {
         ) : needsLogin ? (
           <Login />
         ) : view.kind === 'home' ? (
-          <Home coins={coins} celebrate={celebrate} onCelebrated={() => { setLastSeen(new Date().toISOString()); setCelebrated((n) => n + 1) }} onOpenProduct={(product) => setView({ kind: 'product', product })} newMails={isAdmin ? newMails : 0} reviewProducts={isAdmin ? review.products : 0} reviewNotes={isAdmin ? review.notes : 0} readyChecks={readyCount} onOpen={(kind) => (kind === 'scan' ? openScan() : setView({ kind }))} />
+          <Home celebrate={celebrate} onCelebrated={() => { setLastSeen(new Date().toISOString()); setCelebrated((n) => n + 1) }} onOpenProduct={(product) => setView({ kind: 'product', product })} newMails={isAdmin ? newMails : 0} reviewProducts={isAdmin ? review.products : 0} reviewNotes={isAdmin ? review.notes : 0} readyChecks={readyCount} onOpen={(kind) => (kind === 'scan' ? openScan() : setView({ kind }))} />
         ) : view.kind === 'scan' ? (
           <CheckWizard
             key={wizardKey}
@@ -281,6 +302,7 @@ export default function App() {
           />
         )}
       </main>
+      {coinsOpen && coins && <CoinsDialog coins={coins} onClose={() => setCoinsOpen(false)} />}
       {coinToast !== null && <CoinToast amount={coinToast.amount} text={coinToast.text} onDone={() => setCoinToast(null)} />}
       {showUpdate && <UpdateDialog notes={update.notes} onClose={() => setShowUpdate(false)} />}
       {intro && session !== undefined && !needsLogin && <Onboarding onDone={() => setIntro(false)} />}
