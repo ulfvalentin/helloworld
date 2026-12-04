@@ -20,11 +20,16 @@ export function Home({
   onOpen,
   onOpenProduct,
   newMails = 0,
+  reviewProducts = 0,
+  reviewNotes = 0,
   readyChecks = 0,
 }: {
   onOpen: (t: HomeTarget) => void
   onOpenProduct?: (p: Product) => void
   newMails?: number
+  /** nur Admins: neue Produkte und offene Anmerkungen zur Kontrolle */
+  reviewProducts?: number
+  reviewNotes?: number
   readyChecks?: number
 }) {
   const [recent, setRecent] = useState<Product[]>([])
@@ -41,10 +46,17 @@ export function Home({
         const badge =
           target === 'email' && newMails > 0
             ? `${newMails} neue ${newMails === 1 ? 'Mail' : 'Mails'} im Posteingang`
+            : target === 'list' && reviewProducts + reviewNotes > 0
+              ? [
+                  reviewProducts ? `${reviewProducts} ${reviewProducts === 1 ? 'neues Produkt' : 'neue Produkte'}` : '',
+                  reviewNotes ? `${reviewNotes} ${reviewNotes === 1 ? 'Anmerkung' : 'Anmerkungen'}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ') + ' zur Kontrolle'
             : target === 'scan' && readyChecks > 0
               ? `${readyChecks === 1 ? '1 Ergebnis' : `${readyChecks} Ergebnisse`} – noch nicht gespeichert`
               : null
-        const gold = target === 'scan'
+        const gold = target === 'scan' || target === 'list'
         return (
           <button key={target} type="button" className="home-tile" onClick={() => onOpen(target)}>
             <Icon size={36} />

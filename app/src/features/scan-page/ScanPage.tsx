@@ -30,6 +30,7 @@ export function ScanPage({
   onAddPhotos,
   steps = null,
   checkError = null,
+  isAdmin = false,
 }: {
   draft: Draft
   onSaved: (p: Product) => void
@@ -43,6 +44,8 @@ export function ScanPage({
   /** Fortschritt der erneuten Prüfung (`null`: keine läuft) */
   steps?: ProgressStep[] | null
   checkError?: string | null
+  /** Nur Admins korrigieren Angaben und überschreiben vorhandene Produkte */
+  isAdmin?: boolean
 }) {
   const [input, setInput] = useState<ProductInput>(draft.input)
   const [ingredients, setIngredients] = useState<IngredientInfo>(draft.ingredients)
@@ -70,7 +73,7 @@ export function ScanPage({
     [input, draft.existing, reliable, rulesVersion],
   )
   // Wurden weder Zutaten noch ein verlässlicher Text erkannt, lassen sich weitere Fotos nachreichen
-  const needsMorePhotos = Boolean(onAddPhotos) && !context.edit && (!input.ingredients_text || !reliable)
+  const needsMorePhotos = Boolean(onAddPhotos) && !context.edit && !(!isAdmin && Boolean(draft.existing)) && (!input.ingredients_text || !reliable)
   // Fotos lassen sich immer nachreichen (z. B. nach einem reinen Barcode-Scan); fehlt die Zutatenliste, steht der Kasten oben
   const canAddPhotos = Boolean(onAddPhotos) && !context.edit
   const photoCard = canAddPhotos && (
@@ -157,6 +160,8 @@ export function ScanPage({
   // Hafer-Hinweis nur, wenn das Urteil nicht ohnehin „Enthält Gluten“ lautet
   const oat = result.status === 'contains_gluten' ? null : oatNote(input.name, input.ingredients_text)
   const nextFlow = !context.edit && Boolean(onSavedNext)
+  // Standardnutzer legen neue Produkte an, ändern aber keine vorhandenen
+  const locked = !isAdmin && Boolean(draft.existing)
   // Ohne Namen findet man den Eintrag in der Datenbank nicht wieder
   const needsName = !context.edit && !input.name?.trim()
   const nameHint = needsName && <p className="lead">Bitte zuerst den Produktnamen eintragen.</p>
@@ -176,7 +181,22 @@ export function ScanPage({
 
       {needsMorePhotos && photoCard}
 
-      {nextFlow ? (
+      {locked ? (
+        <div className="card stack">
+          <p className="lead">
+            <strong>Dieses Produkt gibt es schon.</strong>
+          </p>
+          <p>Vorhandene Einträge ändern nur Admins. Stimmt etwas nicht, schreibe im Eintrag eine Anmerkung – ein Admin liest sie.</p>
+          <button type="button" className="primary" onClick={() => onSaved(draft.existing!)}>
+            Zum Eintrag und Anmerkung schreiben
+          </button>
+          {onSavedNext && (
+            <button type="button" onClick={() => onSavedNext(draft.existing!)}>
+              Nächstes Produkt prüfen
+            </button>
+          )}
+        </div>
+      ) : nextFlow ? (
         <>
           <button type="button" onClick={() => save()} disabled={saving || needsName}>
             Speichern und Eintrag ansehen
@@ -232,7 +252,7 @@ export function ScanPage({
       )}
 
       <details className="card details-card" open={context.edit ? true : undefined}>
-        <summary>Details und Korrekturen</summary>
+        <summary>{isAdmin ? 'Details und Korrekturen' : 'Details'}</summary>
         <div className="stack" style={{ marginTop: 12 }}>
           <h3>Zutaten</h3>
           {editing ? (
@@ -248,6 +268,7 @@ export function ScanPage({
           ) : (
             <IngredientsSection text={input.ingredients_text} info={ingredients} edited={edited} reconciliation={check.reconciliation} />
           )}
+          {isAdmin && (
           <div className="row">
             <button type="button" onClick={() => setEditing(!editing)}>
               {editing ? (
@@ -270,24 +291,28 @@ export function ScanPage({
               </button>
             )}
           </div>
-          {!canSearch && ingredients.source !== 'hersteller' && <p className="muted small">Für die Suche zuerst unten den Produktnamen eintragen.</p>}
+          )}
+          {isAdmin && !canSearch && ingredients.source !== 'hersteller' && <p className="muted small">Für die Suche zuerst unten den Produktnamen eintragen.</p>}
           {ingredients.message && ingredients.lookup !== 'found' && <p className="muted small">{ingredients.message}</p>}
+          {isAdmin && (
           <label className="checkbox">
             <input type="checkbox" checked={input.certified_label} onChange={(e) => set('certified_label', e.target.checked)} />
             <span>
               <strong>Zertifizierungslogo auf der Packung</strong> (durchgestrichene Ähre mit Lizenznummer, z. B. „DE-020-012“)
             </span>
           </label>
-          {input.certified_label && (
+          )}
+          {isAdmin && input.certified_label && (
             <label>
               Lizenznummer / Notiz zum Logo
               <input value={input.certification_note ?? ''} onChange={(e) => set('certification_note', e.target.value || null)} />
             </label>
           )}
 
-          {!needsMorePhotos && photoCard}
+          {isAdmin && !needsMorePhotos && photoCard}
           {!context.edit && <CheckSteps check={check} />}
 
+          {isAdmin && (<>
           <h3>Produkt bearbeiten</h3>
           <div className="row">
             <label>
@@ -308,6 +333,7 @@ export function ScanPage({
             <textarea rows={6} value={input.label_text ?? ''} onChange={(e) => set('label_text', e.target.value || null)} aria-label="Erkannter Text" />
             <p className="muted small">Wird zusätzlich auf Gluten durchsucht, auch wenn er in der Zutatenliste oben nicht auftaucht.</p>
           </details>
+          </>)}
         </div>
       </details>
     </div>

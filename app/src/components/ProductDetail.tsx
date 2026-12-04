@@ -10,6 +10,8 @@ import { contactDomain } from '../lib/contact'
 import { formatDate, infoAge } from '../lib/infoAge'
 import { lookupManufacturer } from '../lib/manufacturer'
 import { repository } from '../lib/repository'
+import { addNote, listNotes, markNoteDone, type ProductNote } from '../lib/notes'
+import { markReviewed } from '../lib/review'
 import type { ManufacturerConfirmation, Product } from '../types'
 import { CheckIcon, XIcon } from './icons'
 import { germanDates, Verdict } from './Verdict'
@@ -25,6 +27,7 @@ export function ProductDetail({
   notice,
   isAdmin = false,
   onOpenEmail,
+  onReviewChange,
 }: {
   product: Product
   onChange: (p: Product) => void
@@ -40,6 +43,8 @@ export function ProductDetail({
   isAdmin?: boolean
   /** zur E-Mail-Seite (Weiterleiten ist der einfachere Weg für Herstellerantworten) */
   onOpenEmail?: () => void
+  /** Kontrolle oder Anmerkungen haben sich geändert (Zähler neu laden) */
+  onReviewChange?: () => void
 }) {
   // Begründung mit den gefundenen Wörtern aus den gespeicherten Angaben neu berechnen
   const rulesVersion = useRulesVersion()
@@ -99,13 +104,14 @@ export function ProductDetail({
         alert={
           age.stale ? (
             <>
-              <strong>Angaben älter als {CONFIRMATION_VALID_MONTHS} Monate</strong> (vom {formatDate(age.date)}) – Rezepturen ändern sich, bitte neu prüfen.
+              <strong>Angaben älter als {CONFIRMATION_VALID_MONTHS} Monate</strong> (vom {formatDate(age.date)}) – Rezepturen ändern sich.{' '}
+              {isAdmin ? 'Bitte neu prüfen.' : 'Ein Admin prüft sie erneut. Du kannst unten eine Anmerkung hinterlassen.'}
             </>
           ) : null
         }
       >
         {oat && <p className="notice-box warn">{oat}</p>}
-        {age.stale && (
+        {age.stale && isAdmin && (
           <button type="button" className={reach.email ? 'big-secondary' : 'primary'} onClick={onRescan}>
             Jetzt neu prüfen
           </button>
@@ -116,6 +122,29 @@ export function ProductDetail({
         <p className="notice-box" role="status">
           {searchNotice ?? notice}
         </p>
+      )}
+
+      {isAdmin && product.reviewed_at === null && (
+        <div className="card stack review-card" role="status">
+          <h3>Neu in der Datenbank</h3>
+          <p>Dieses Produkt wurde noch nicht von einem Admin kontrolliert. Bitte ansehen, bei Bedarf korrigieren (unten „Bearbeiten“) und dann bestätigen.</p>
+          <button
+            type="button"
+            className="primary"
+            onClick={async () => {
+              try {
+                await markReviewed(product.id)
+                const fresh = await repository.getById(product.id)
+                if (fresh) onChange(fresh)
+                onReviewChange?.()
+              } catch (e) {
+                alert(e instanceof Error ? e.message : String(e))
+              }
+            }}
+          >
+            Kontrolliert – in Ordnung
+          </button>
+        </div>
       )}
 
       {(site || reach.email) && (
@@ -187,7 +216,7 @@ export function ProductDetail({
             ))}
           </ul>
         )}
-        {formOpen ? (
+        {!isAdmin ? null : formOpen ? (
           <ConfirmationForm productId={product.id} onSaved={(p) => { setFormOpen(false); onChange(p) }} />
         ) : (
           <>
@@ -207,8 +236,10 @@ export function ProductDetail({
       </div>
 
       <ScanPhotos productId={product.id} />
+      <NotesCard productId={product.id} isAdmin={isAdmin} onChange={onReviewChange} />
       {isAdmin && <RuleCard product={product} isAdmin={isAdmin} />}
 
+      {isAdmin ? (
       <div className="card stack" aria-label="Bearbeiten">
         <h3>Bearbeiten</h3>
         <p className="small">
@@ -224,6 +255,79 @@ export function ProductDetail({
         )}
         <DeleteProduct product={product} onDeleted={onDeleted} />
       </div>
+      ) : (
+        product.barcode && <p className="small">Barcode {product.barcode}</p>
+      )}
+    </div>
+  )
+}
+
+/** Anmerkungen zu einem Produkt: Jeder schreibt, Admins lesen und schließen ab, andere sehen ihre eigenen. */
+function NotesCard({ productId, isAdmin, onChange }: { productId: string; isAdmin: boolean; onChange?: () => void }) {
+  const [notes, setNotes] = useState<ProductNote[]>([])
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const load = () => void listNotes(productId).then(setNotes)
+  useEffect(load, [productId])
+  async function send() {
+    setBusy(true)
+    setError(null)
+    try {
+      await addNote(productId, text)
+      track('note_added', {})
+      setText('')
+      setSent(true)
+      load()
+      onChange?.()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const open = notes.filter((n) => n.status === 'neu')
+  return (
+    <div className="card stack" aria-label="Anmerkungen">
+      <h3>{isAdmin ? `Anmerkungen${open.length ? ` (${open.length} offen)` : ''}` : 'Anmerkung für die Admins'}</h3>
+      {!isAdmin && <p className="small">Etwas stimmt nicht oder fehlt? Schreibe es hier auf. Ein Admin liest es und korrigiert das Produkt.</p>}
+      {notes.length > 0 && (
+        <ul className="note-list">
+          {notes.map((n) => (
+            <li key={n.id} className={n.status === 'erledigt' ? 'done' : ''}>
+              <p>{n.note}</p>
+              <small>
+                {isAdmin ? `${n.author_email?.split('@')[0] ?? 'Nutzer'} · ` : ''}
+                {formatDate(n.created_at.slice(0, 10))}
+                {n.status === 'erledigt' ? ' · erledigt' : ''}
+              </small>
+              {isAdmin && n.status === 'neu' && (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={async () => {
+                    await markNoteDone(n.id).catch((e) => alert(e instanceof Error ? e.message : String(e)))
+                    load()
+                    onChange?.()
+                  }}
+                >
+                  Erledigt
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <label>
+        {isAdmin ? 'Eigene Anmerkung' : 'Deine Anmerkung'}
+        <textarea rows={3} value={text} onChange={(e) => { setText(e.target.value); setSent(false) }} maxLength={2000} placeholder="z. B. Die Zutatenliste auf der Packung ist anders." />
+      </label>
+      <button type="button" className="big-secondary" onClick={send} disabled={busy || !text.trim()}>
+        {busy ? 'Sende …' : 'Anmerkung senden'}
+      </button>
+      {sent && <p className="notice-box" role="status">Danke – die Admins lesen das.</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </div>
   )
 }

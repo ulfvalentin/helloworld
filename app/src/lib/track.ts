@@ -16,6 +16,7 @@ export type UsageEvent =
   | 'onboarding_done'
   | 'install_clicked'
   | 'feedback_sent'
+  | 'note_added'
 
 /**
  * Ereignis für die Nutzungsstatistik speichern (Tabelle usage_events). Läuft im Hintergrund und darf nie stören:

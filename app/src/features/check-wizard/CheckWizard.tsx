@@ -25,6 +25,7 @@ export function CheckWizard({
   saved = null,
   onDismissSaved,
   onOpenJob,
+  isAdmin = false,
 }: {
   scan: ScanFlow
   onOpenProduct: (p: Product) => void
@@ -33,6 +34,7 @@ export function CheckWizard({
   onDismissSaved?: () => void
   /** fertige Prüfung aus der Liste öffnen */
   onOpenJob?: (id: number) => void
+  isAdmin?: boolean
 }) {
   const { files, setFiles, barcode, setBarcode, busy, steps, error } = scan
   // Wer zurückkommt (z. B. nach einem Fehler), landet wieder bei den Fotos
@@ -90,6 +92,7 @@ export function CheckWizard({
         {!found && !barcode && <JobList jobs={scan.jobs} onOpen={(id) => onOpenJob?.(id)} onRemove={scan.remove} onRetry={scan.retry} />}
         {found ? (
           <FoundProduct
+            isAdmin={isAdmin}
             product={found}
             onNext={nextProduct}
             onOpen={() => {
@@ -172,7 +175,7 @@ export function CheckWizard({
 }
 
 /** Barcode ist schon in der Datenbank: Urteil groß zeigen, nächste Aktion eindeutig. */
-function FoundProduct({ product, onNext, onOpen, onRecheck }: { product: Product; onNext: () => void; onOpen: () => void; onRecheck: () => void }) {
+function FoundProduct({ product, onNext, onOpen, onRecheck, isAdmin }: { product: Product; onNext: () => void; onOpen: () => void; onRecheck: () => void; isAdmin: boolean }) {
   const result = useMemo(
     () =>
       classify({
@@ -197,9 +200,11 @@ function FoundProduct({ product, onNext, onOpen, onRecheck }: { product: Product
       <button type="button" onClick={onOpen}>
         Eintrag ansehen
       </button>
-      <button type="button" className="text-button" onClick={onRecheck}>
-        Trotzdem neu prüfen
-      </button>
+      {isAdmin && (
+        <button type="button" className="text-button" onClick={onRecheck}>
+          Trotzdem neu prüfen
+        </button>
+      )}
     </div>
   )
 }

@@ -1,5 +1,13 @@
 [
   {
+    "date": "2026-12-04",
+    "items": [
+      "Produkte nach dem Scan ändern nur noch Admins; alle können Anmerkungen zu einem Produkt schreiben.",
+      "Admins sehen neue Produkte und Anmerkungen zur Kontrolle.",
+      "Such-Animation auch bei „Bewegung reduzieren“."
+    ]
+  },
+  {
     "date": "2026-12-03",
     "items": [
       "Neue Such-Animation: Das Wheat-Shield-Schild wehrt Gluten ab.",

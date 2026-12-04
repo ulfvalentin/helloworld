@@ -1,0 +1,57 @@
+import { supabase } from './supabase'
+
+export interface ProductNote {
+  id: string
+  product_id: string
+  author_email: string | null
+  note: string
+  status: 'neu' | 'erledigt'
+  created_at: string
+}
+
+const DEMO = 'ws-demo-notes'
+const demo = (): ProductNote[] => {
+  try {
+    return JSON.parse(localStorage.getItem(DEMO) ?? '[]') as ProductNote[]
+  } catch {
+    return []
+  }
+}
+const saveDemo = (n: ProductNote[]) => {
+  try {
+    localStorage.setItem(DEMO, JSON.stringify(n))
+  } catch {
+    // egal
+  }
+}
+
+/** Anmerkungen zu einem Produkt, neueste zuerst. Admins sehen alle, andere nur ihre eigenen (Datenbank-Regel). */
+export async function listNotes(productId: string): Promise<ProductNote[]> {
+  if (!supabase) return demo().filter((n) => n.product_id === productId)
+  const { data, error } = await supabase
+    .from('product_notes')
+    .select('id, product_id, author_email, note, status, created_at')
+    .eq('product_id', productId)
+    .order('created_at', { ascending: false })
+  return error ? [] : ((data ?? []) as ProductNote[])
+}
+
+export async function addNote(productId: string, note: string): Promise<void> {
+  const text = note.trim()
+  if (!text) return
+  if (!supabase) {
+    saveDemo([{ id: crypto.randomUUID(), product_id: productId, author_email: 'demo', note: text, status: 'neu', created_at: new Date().toISOString() }, ...demo()])
+    return
+  }
+  const user = (await supabase.auth.getUser()).data.user
+  const { error } = await supabase.from('product_notes').insert({ product_id: productId, note: text, author_id: user?.id, author_email: user?.email ?? null })
+  if (error) throw new Error(/product_notes/.test(error.message) ? 'Anmerkungen sind noch nicht eingerichtet (Migration 20261208000000 fehlt).' : error.message)
+}
+
+/** Anmerkung als erledigt markieren (nur Admins). */
+export async function markNoteDone(id: string): Promise<void> {
+  if (!supabase) return saveDemo(demo().map((n) => (n.id === id ? { ...n, status: 'erledigt' as const } : n)))
+  const { data, error } = await supabase.from('product_notes').update({ status: 'erledigt', handled_at: new Date().toISOString() }).eq('id', id).select('id')
+  if (error) throw new Error(error.message)
+  if (!data?.length) throw new Error('Nur Admins können Anmerkungen abschließen.')
+}

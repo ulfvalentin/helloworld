@@ -64,7 +64,7 @@ export const EMPTY_INPUT: ProductInput = {
 }
 
 export function stripProduct(p: Product): ProductInput {
-  const { id: _i, created_at: _c, updated_at: _u, info_updated_at: _t, confirmations: _k, status: _s, status_reasons: _r, ...rest } = p
+  const { id: _i, created_at: _c, updated_at: _u, info_updated_at: _t, confirmations: _k, status: _s, status_reasons: _r, reviewed_at: _v, ...rest } = p
   return rest
 }
 
