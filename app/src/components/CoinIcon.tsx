@@ -1,17 +1,32 @@
+import { useId } from 'react'
+
 /**
- * Wheat Shield Coin: goldene Münze mit „W“. Weder Schild (steht für die Gluten-Bewertung) noch Ähre (Gluten-Symbol).
- * Flach wie die übrigen Symbole.
+ * Wheat Shield Coin: goldene Münze mit Glanzverlauf und einem Funkeln (Vier-Strahlen-Stern) in der Mitte.
+ * Mit `value` steht stattdessen die Zahl in der Münze. Weder Schild (Gluten-Bewertung) noch Ähre (Gluten-Symbol).
  */
-export function CoinIcon({ size = 24, className }: { size?: number; className?: string }) {
+export function CoinIcon({ size = 24, className, value }: { size?: number; className?: string; value?: number }) {
+  const id = useId().replace(/:/g, '')
   const cls = `coin-icon${className ? ` ${className}` : ''}`
-  // Kleine Münzen (bis 48 px): dunkler Rand; große: zusätzlich ein feiner innerer Ring. Beide mit „W“ statt Schild,
-  // damit die Münze nie wie ein Sicherheits-Symbol (Schild) aussieht.
-  const big = size > 48
+  const text = value === undefined ? null : String(value)
+  const fontSize = !text ? 0 : text.length <= 2 ? 15 : text.length === 3 ? 12 : 9.5
   return (
     <svg className={cls} width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <circle cx="16" cy="16" r="14.5" fill="#E0A93B" stroke="#7A5A1A" strokeWidth="2.2" />
-      {big && <circle cx="16" cy="16" r="11.4" fill="none" stroke="#B8862A" strokeWidth="1.2" />}
-      <path d="M8.6 10.6 L12.3 21.6 L16 13.8 L19.7 21.6 L23.4 10.6" fill="none" stroke="#1B2B3A" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <defs>
+        <linearGradient id={`g${id}`} x1="5" y1="3" x2="27" y2="29" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#FBE29A" />
+          <stop offset="0.45" stopColor="#E8B440" />
+          <stop offset="1" stopColor="#B8862A" />
+        </linearGradient>
+      </defs>
+      <circle cx="16" cy="16" r="15" fill={`url(#g${id})`} stroke="#8A6420" strokeWidth="1.4" />
+      <circle cx="16" cy="16" r="11.6" fill="none" stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="1" />
+      {text ? (
+        <text x="16" y="16.4" textAnchor="middle" dominantBaseline="central" fontSize={fontSize} fontWeight="900" fill="#1B2B3A" fontFamily="inherit" style={{ fontVariantNumeric: 'tabular-nums' }}>
+          {text}
+        </text>
+      ) : (
+        <path d="M16 6.8 L18.3 13.7 L25.2 16 L18.3 18.3 L16 25.2 L13.7 18.3 L6.8 16 L13.7 13.7 Z" fill="#1B2B3A" strokeLinejoin="round" stroke="#1B2B3A" strokeWidth="1" />
+      )}
     </svg>
   )
 }
