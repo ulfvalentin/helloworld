@@ -574,3 +574,8 @@ details.details-card[open] > summary::after { content: '▾'; }
   .ss-shield { animation: ss-hit 3.6s ease-out infinite; }
   .ss-ring { animation-duration: 8s; }
 }
+
+/* Admin sieht die App als normaler Nutzer */
+.view-as-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--ws-space-3); margin: 0 calc(var(--ws-space-5) * -1); padding: var(--ws-space-2) var(--ws-space-5); background: #1B2B3A; color: #FFFFFF; font-size: 16px; position: sticky; top: 0; z-index: 25; }
+.view-as-banner button { flex: none; min-height: 40px; height: 40px; padding: 0 14px; font-size: 15px; background: #E0A93B; color: #1B2B3A; box-shadow: none; }
+@media (prefers-color-scheme: dark) { .view-as-banner { background: #2C3B4C; } }

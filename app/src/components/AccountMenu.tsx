@@ -8,6 +8,8 @@ export function AccountMenu({
   onSignOut,
   onIntro,
   onStats,
+  onViewAs,
+  viewingAsUser = false,
   updateAvailable = false,
   onUpdate,
 }: {
@@ -17,6 +19,9 @@ export function AccountMenu({
   onIntro?: () => void
   /** nur Admins: Nutzungsstatistik */
   onStats?: () => void
+  /** nur echte Admins: zwischen Admin- und Nutzer-Ansicht wechseln */
+  onViewAs?: () => void
+  viewingAsUser?: boolean
   /** neue Version auf dem Server: roter Punkt am Symbol und Menüpunkt „App-Update“ */
   updateAvailable?: boolean
   onUpdate?: () => void
@@ -77,6 +82,18 @@ export function AccountMenu({
           >
             Feedback senden
           </button>
+          {onViewAs && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                onViewAs()
+              }}
+            >
+              {viewingAsUser ? 'Zurück zur Admin-Ansicht' : 'Als normaler Nutzer ansehen'}
+            </button>
+          )}
           {onStats && (
             <button
               type="button"
