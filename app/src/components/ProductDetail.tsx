@@ -159,7 +159,7 @@ export function ProductDetail({
             </a>
           )}
           {reach.email && result.status !== 'contains_gluten' && (
-            <a className="button primary-link" href={inquiryLink(reach.email, product)} onClick={() => track('manufacturer_inquiry', { status: result.status })}>
+            <a className={age.stale ? 'button primary-link' : 'button'} href={inquiryLink(reach.email, product)} onClick={() => track('manufacturer_inquiry', { status: result.status })}>
               Beim Hersteller nachfragen
             </a>
           )}
@@ -264,6 +264,7 @@ function NotesCard({ productId, isAdmin, onChange }: { productId: string; isAdmi
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState(false)
+  const [writing, setWriting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const load = () => void listNotes(productId).then(setNotes)
   useEffect(load, [productId])
@@ -287,7 +288,7 @@ function NotesCard({ productId, isAdmin, onChange }: { productId: string; isAdmi
   return (
     <div className="card stack" aria-label="Anmerkungen">
       <h3>{isAdmin ? `Anmerkungen${open.length ? ` (${open.length} offen)` : ''}` : 'Anmerkung für die Admins'}</h3>
-      {!isAdmin && <p className="small">Etwas stimmt nicht oder fehlt? Schreibe es hier auf. Ein Admin liest es und korrigiert das Produkt.</p>}
+      {!isAdmin && <p className="small">Ein Admin liest es und korrigiert das Produkt.</p>}
       {notes.length > 0 && (
         <ul className="note-list">
           {notes.map((n) => (
@@ -315,14 +316,33 @@ function NotesCard({ productId, isAdmin, onChange }: { productId: string; isAdmi
           ))}
         </ul>
       )}
-      <label>
-        {isAdmin ? 'Eigene Anmerkung' : 'Deine Anmerkung'}
-        <textarea rows={3} value={text} onChange={(e) => { setText(e.target.value); setSent(false) }} maxLength={2000} placeholder="z. B. Die Zutatenliste auf der Packung ist anders." />
-      </label>
-      <button type="button" className="big-secondary" onClick={send} disabled={busy || !text.trim()}>
-        {busy ? 'Sende …' : 'Anmerkung senden'}
-      </button>
-      {sent && <p className="notice-box" role="status">Danke – die Admins lesen das.</p>}
+      {!isAdmin && !writing && !sent ? (
+        <button type="button" className="big-secondary" onClick={() => setWriting(true)}>
+          Etwas stimmt nicht? Melden
+        </button>
+      ) : (
+        <>
+          {!sent && (
+            <label>
+              {isAdmin ? 'Eigene Anmerkung' : 'Deine Anmerkung'}
+              <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} placeholder="z. B. Die Zutatenliste auf der Packung ist anders." autoFocus={!isAdmin} />
+            </label>
+          )}
+          {!sent && (
+            <button type="button" className="big-secondary" onClick={send} disabled={busy || !text.trim()}>
+              {busy ? 'Sende …' : text.trim() ? 'Anmerkung senden' : 'Erst etwas aufschreiben, dann senden'}
+            </button>
+          )}
+        </>
+      )}
+      {sent && (
+        <p className="notice-box" role="status">
+          Danke – die Admins lesen das.{' '}
+          <button type="button" className="inline-link" onClick={() => { setSent(false); setWriting(true) }}>
+            Noch eine Anmerkung
+          </button>
+        </p>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
     </div>
   )

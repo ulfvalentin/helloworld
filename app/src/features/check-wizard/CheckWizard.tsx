@@ -240,6 +240,8 @@ function Photos({
     setFiles([next.zutaten, next.kontakt, ...next.weitere].filter((f): f is File => f !== null))
   }
   const secondSlot = useRef<HTMLDivElement>(null)
+  /** Foto 1 ist bestätigt: erst dann kommt Foto 2 (ein Foto nach dem anderen) */
+  const [firstOk, setFirstOk] = useState(Boolean(files[0]))
   const hasPhoto = files.length > 0
   const ready = hasPhoto && (Boolean(slots.kontakt) || noContact)
 
@@ -249,7 +251,7 @@ function Photos({
         ‹ Zurück
       </button>
       <StepHead n={2} title="Fotos aufnehmen" />
-      <p className="lead">{barcode ? `Barcode ${barcode} ist neu. Mach bitte zwei Fotos von der Packung.` : 'Ohne Barcode sind die Fotos besonders wichtig.'}</p>
+      <p className="lead">{barcode ? `Barcode ${barcode} ist neu. Mach bitte nacheinander zwei Fotos von der Packung.` : 'Ohne Barcode sind die Fotos besonders wichtig.'}</p>
 
       <PhotoSlot
         n={1}
@@ -259,8 +261,12 @@ function Photos({
         file={slots.zutaten}
         primary={!slots.zutaten}
         onPick={(f) => update({ ...slots, zutaten: f })}
-        onConfirmed={() => !slots.kontakt && secondSlot.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })}
+        onConfirmed={() => {
+          setFirstOk(true)
+          if (!slots.kontakt) setTimeout(() => secondSlot.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 50)
+        }}
       />
+      {firstOk && (
       <div ref={secondSlot}>
         <PhotoSlot
           n={2}
@@ -290,13 +296,15 @@ function Photos({
                   </button>
                 )}
                 <button type="button" onClick={() => setNoContact('keine')}>
-                  Keine Hersteller-Adresse auf der Packung
+                  Gibt es nicht auf der Packung
                 </button>
               </div>
             ))
           }
         />
       </div>
+      )}
+      {ready && (
       <label className="text-button add-photo">
         + Glutenfrei-Logo oder weiteres Foto aufnehmen{slots.weitere.length ? ` (${slots.weitere.length} gemerkt)` : ''}
         <input
@@ -311,6 +319,7 @@ function Photos({
           }}
         />
       </label>
+      )}
 
       {error && (
         <div className="card stack" role="alert">

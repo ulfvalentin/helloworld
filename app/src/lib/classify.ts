@@ -335,11 +335,25 @@ export function classify(input: ClassificationInput): Classification {
  * Unsichere Ergebnisse sind nie „safe“: Unbekannt läuft unter „warn“.
  */
 export const STATUS_META: Record<GlutenStatus, { label: string; short: string; tone: 'safe' | 'info' | 'warn' | 'danger' | 'neutral'; sub: string }> = {
-  verified_gluten_free: { label: 'Glutenfrei laut Hersteller', short: 'Glutenfrei', tone: 'safe', sub: 'Der Hersteller bestätigt: glutenfrei.' },
-  unverified_gluten_free: { label: 'Keine glutenhaltigen Zutaten', short: 'Nicht bestätigt', tone: 'info', sub: 'Nicht vom Hersteller bestätigt – bei Zöliakie vorsichtig.' },
-  may_contain_gluten: { label: 'Kann Spuren von Gluten enthalten', short: 'Spuren möglich', tone: 'warn', sub: 'Für Zöliakie nicht geeignet.' },
+  verified_gluten_free: { label: 'Glutenfrei laut Hersteller', short: 'Glutenfrei laut Hersteller', tone: 'safe', sub: 'Der Hersteller bestätigt: glutenfrei.' },
+  unverified_gluten_free: {
+    label: 'Nicht bestätigt: keine Gluten-Zutaten gefunden',
+    short: 'Nicht bestätigt, keine Gluten-Zutat',
+    tone: 'info',
+    sub: 'Der Hersteller hat Glutenfreiheit nicht bestätigt. Spuren sind möglich – bei Zöliakie vorsichtig.',
+  },
+  may_contain_gluten: { label: 'Spuren von Gluten möglich', short: 'Spuren von Gluten möglich', tone: 'warn', sub: 'Für Zöliakie nicht geeignet.' },
   contains_gluten: { label: 'Enthält Gluten', short: 'Enthält Gluten', tone: 'danger', sub: 'Bei Zöliakie nicht essen.' },
-  unknown: { label: 'Nicht sicher bewertbar', short: 'Unbekannt', tone: 'neutral', sub: 'Zutaten nicht lesbar oder widersprüchlich. Bitte Packung prüfen.' },
+  unknown: { label: 'Nicht sicher bewertbar', short: 'Nicht sicher bewertbar', tone: 'neutral', sub: 'Zutaten nicht lesbar oder widersprüchlich. Bitte Packung prüfen.' },
+}
+
+/** Kurze Namen für Filter und Statistik (nur dort, wo wenig Platz ist; sonst immer die vollen Namen). */
+export const STATUS_FILTER_LABEL: Record<GlutenStatus, string> = {
+  verified_gluten_free: 'Vom Hersteller bestätigt',
+  unverified_gluten_free: 'Nicht bestätigt',
+  may_contain_gluten: 'Spuren möglich',
+  contains_gluten: 'Enthält Gluten',
+  unknown: 'Unbekannt',
 }
 
 /** Hafer verträgt nicht jeder mit Zöliakie – auch glutenfreien nicht. Hinweis, wenn Hafer im Spiel ist. */

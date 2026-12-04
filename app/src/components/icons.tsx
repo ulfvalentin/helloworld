@@ -5,6 +5,7 @@ import {
   Camera,
   Copy,
   Check,
+  Clock,
   CircleCheck,
   CircleHelp,
   Database,
@@ -38,6 +39,7 @@ function icon(Base: IconComponent): IconComponent {
 
 export const ArrowLeftIcon = icon(ArrowLeft)
 export const CameraIcon = icon(Camera)
+export const ClockIcon = icon(Clock)
 export const CopyIcon = icon(Copy)
 export const HouseIcon = icon(House)
 export const UserPlusIcon = icon(UserPlus)

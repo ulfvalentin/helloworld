@@ -1,6 +1,6 @@
 import { track } from '../lib/track'
 import { useEffect, useState } from 'react'
-import { STATUS_META } from '../lib/classify'
+import { STATUS_FILTER_LABEL, STATUS_META } from '../lib/classify'
 import { repository } from '../lib/repository'
 import type { GlutenStatus, Product } from '../types'
 import { StatusIcon } from './statusIcons'
@@ -9,11 +9,11 @@ import { listOpenNotes, type OpenNote } from '../lib/notes'
 
 const FILTERS: { value: GlutenStatus | ''; label: string }[] = [
   { value: '', label: 'Alle' },
-  { value: 'verified_gluten_free', label: STATUS_META.verified_gluten_free.short },
-  { value: 'unverified_gluten_free', label: STATUS_META.unverified_gluten_free.short },
-  { value: 'may_contain_gluten', label: STATUS_META.may_contain_gluten.short },
-  { value: 'contains_gluten', label: STATUS_META.contains_gluten.short },
-  { value: 'unknown', label: STATUS_META.unknown.short },
+  { value: 'verified_gluten_free', label: STATUS_FILTER_LABEL.verified_gluten_free },
+  { value: 'unverified_gluten_free', label: STATUS_FILTER_LABEL.unverified_gluten_free },
+  { value: 'may_contain_gluten', label: STATUS_FILTER_LABEL.may_contain_gluten },
+  { value: 'contains_gluten', label: STATUS_FILTER_LABEL.contains_gluten },
+  { value: 'unknown', label: STATUS_FILTER_LABEL.unknown },
 ]
 
 /** Anzeige-Schreibweise: erster Buchstabe groß, kein Punkt am Ende. */
@@ -106,7 +106,6 @@ export function ProductList({ onOpen, isAdmin = false }: { onOpen: (p: Product) 
                 </small>
                 <button
                   type="button"
-                  className="text-button"
                   onClick={() => {
                     void repository.getById(n.product_id).then((p) => p && onOpen(p))
                   }}

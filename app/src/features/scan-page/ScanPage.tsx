@@ -9,6 +9,7 @@ import { classify, oatNote } from '../../lib/classify'
 import { lookupManufacturer } from '../../lib/manufacturer'
 import { repository } from '../../lib/repository'
 import { uploadProductPhotos } from '../../lib/photos'
+import { COIN_RULES, demoAward } from '../../lib/coins'
 import { assembleDraft } from '../../lib/runCheck'
 import type { ProgressStep } from '../../lib/runCheck'
 import type { CheckReport, Draft, IngredientInfo, Product, ProductInput } from '../../types'
@@ -33,9 +34,9 @@ export function ScanPage({
   isAdmin = false,
 }: {
   draft: Draft
-  onSaved: (p: Product) => void
+  onSaved: (p: Product, earnedCoins?: number) => void
   /** Nach dem Speichern direkt das nächste Produkt prüfen (ohne Angabe: Knopf fehlt) */
-  onSavedNext?: (p: Product) => void
+  onSavedNext?: (p: Product, earnedCoins?: number) => void
   onCancel: () => void
   /** Prüft erneut mit den bisherigen plus diesen Fotos; `carry` übernimmt die bisherigen Angaben */
   /** Fotos dieser Prüfung – werden beim Speichern am Produkt abgelegt */
@@ -147,8 +148,12 @@ export function ScanPage({
       // Alle Fotos des Scans in der Datenbank aufbewahren (Fehler dabei stoppen das Speichern nicht)
       await uploadProductPhotos(product.id, photos).catch(() => null)
       track('check_saved', { status: result.status, new: !draft.existing, photos: photos.length, source: ingredients.source ?? 'keine' })
-      if (next && onSavedNext) onSavedNext(product)
-      else onSaved(product)
+      // Neues Produkt = +1 Coin (mit Datenbank vergibt ein Trigger; ohne Datenbank, im Demo, hier)
+      const created = !draft.existing && Date.now() - Date.parse(product.created_at) < 60000
+      if (created) demoAward('scan', product.id)
+      const earned = created ? COIN_RULES.scan : 0
+      if (next && onSavedNext) onSavedNext(product, earned)
+      else onSaved(product, earned)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {

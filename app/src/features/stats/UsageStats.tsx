@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { StatusIcon } from '../../components/statusIcons'
-import { STATUS_META } from '../../lib/classify'
+import { STATUS_FILTER_LABEL } from '../../lib/classify'
 import { supabase } from '../../lib/supabase'
 import type { GlutenStatus } from '../../types'
 
@@ -162,7 +162,7 @@ export function UsageStats() {
             {s.byStatus.map(({ st, n }) => (
               <div key={st} className={`status-bar st-${st}`}>
                 <StatusIcon status={st} size={22} />
-                <span className="status-bar-label">{STATUS_META[st].short}</span>
+                <span className="status-bar-label">{STATUS_FILTER_LABEL[st]}</span>
                 <span className="status-bar-track">
                   <span style={{ width: `${(100 * n) / maxStatus}%` }} />
                 </span>

@@ -6,6 +6,8 @@ import { DatabaseIcon, MailIcon, ScanLineIcon } from './icons'
 import { displayBrand, displayName, Thumb } from './ProductList'
 import { StatusIcon } from './statusIcons'
 import { InstallButton } from './InstallButton'
+import { CoinCelebration, CoinPill, CoinsDialog } from './Coins'
+import type { CoinEvent, Coins } from '../lib/coins'
 
 export type HomeTarget = 'scan' | 'list' | 'email'
 
@@ -17,6 +19,9 @@ const TILES: { target: HomeTarget; title: string; text: string; Icon: typeof Sca
 
 /** Startbildschirm: drei große Kacheln für die drei Aufgaben der App. */
 export function Home({
+  coins = null,
+  celebrate = [],
+  onCelebrated,
   onOpen,
   onOpenProduct,
   newMails = 0,
@@ -24,6 +29,11 @@ export function Home({
   reviewNotes = 0,
   readyChecks = 0,
 }: {
+  /** Kontostand (`null`: Coins nicht eingerichtet) */
+  coins?: Coins | null
+  /** neue Mail-Coins seit dem letzten Besuch */
+  celebrate?: CoinEvent[]
+  onCelebrated?: () => void
   onOpen: (t: HomeTarget) => void
   onOpenProduct?: (p: Product) => void
   newMails?: number
@@ -33,6 +43,7 @@ export function Home({
   readyChecks?: number
 }) {
   const [recent, setRecent] = useState<Product[]>([])
+  const [coinsOpen, setCoinsOpen] = useState(false)
   useEffect(() => {
     repository
       .listProducts()
@@ -42,6 +53,13 @@ export function Home({
   return (
     <div className="page stack" data-page="home">
       <h1>Was möchtest du tun?</h1>
+      {coins && (
+        <div className="coin-row">
+          <CoinPill total={coins.total} onClick={() => setCoinsOpen(true)} />
+        </div>
+      )}
+      {celebrate.length > 0 && onCelebrated && <CoinCelebration events={celebrate} onClose={onCelebrated} />}
+      {coinsOpen && coins && <CoinsDialog coins={coins} onClose={() => setCoinsOpen(false)} />}
       {TILES.map(({ target, title, text, Icon }) => {
         const badge =
           target === 'email' && newMails > 0
@@ -58,7 +76,7 @@ export function Home({
               : null
         const gold = target === 'scan' || target === 'list'
         return (
-          <button key={target} type="button" className="home-tile" onClick={() => onOpen(target)}>
+          <button key={target} type="button" className={`home-tile${target === 'scan' ? ' main' : ''}`} onClick={() => onOpen(target)}>
             <Icon size={36} />
             <span>
               <strong>{title}</strong>
@@ -72,7 +90,6 @@ export function Home({
           </button>
         )
       })}
-      <InstallButton />
       {recent.length > 0 && onOpenProduct && (
         <section className="stack recent" aria-label="Zuletzt geprüft">
           <h2 className="recent-title">Zuletzt geprüft</h2>
@@ -100,6 +117,7 @@ export function Home({
           </button>
         </section>
       )}
+      {celebrate.length === 0 && <InstallButton />}
     </div>
   )
 }

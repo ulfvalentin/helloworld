@@ -1,6 +1,6 @@
 import { track } from '../../lib/track'
 import { useEffect, useRef, useState } from 'react'
-import { CheckIcon, CopyIcon, ImageUpIcon, MailIcon, UserPlusIcon } from '../../components/icons'
+import { CheckIcon, ClockIcon, CopyIcon, ImageUpIcon, MailIcon, UserPlusIcon, XIcon } from '../../components/icons'
 import { StatusBadge } from '../../components/StatusBadge'
 import { contactDomain } from '../../lib/contact'
 import { lookupManufacturer } from '../../lib/manufacturer'
@@ -11,7 +11,8 @@ import type { Product } from '../../types'
 import { analyzeEmail, type EmailAnalysis, type MailProduct } from './analyzeEmail'
 import { completeFromManufacturer } from './completeProduct'
 import { parseEmail } from './parseEmail'
-import { authWarning, INBOUND_ADDRESS, type InboxMail, inboxRaw, listInbox, markInbox, markOpened } from './inbox'
+import { authWarning, INBOUND_ADDRESS, type InboxMail, inboxRaw, listInbox, listMyMails, mailStatusInfo, markInbox, markOpened, type MyMail } from './inbox'
+import { COIN_RULES } from '../../lib/coins'
 
 const words = (s: string | null) => (s ?? '').toLowerCase().split(/[^a-zäöüß0-9]+/).filter((w) => w.length >= 3)
 
@@ -47,6 +48,49 @@ function senderOf(m: InboxMail): string {
   } catch {
     return 'Unbekannter Absender'
   }
+}
+
+/** Normale Nutzer: alle Mails, die sie weitergeleitet haben, mit Stand der Bearbeitung. */
+function MyMails() {
+  const [mails, setMails] = useState<MyMail[] | null | undefined>(undefined)
+  const load = () => void listMyMails().then(setMails).catch(() => setMails(null))
+  useEffect(load, [])
+  if (mails === null) return null
+  const done = (mails ?? []).filter((m) => m.status === 'erledigt').length
+  return (
+    <div className="card stack" data-section="my-mails">
+      <h2 className="box-title">Deine E-Mails</h2>
+      {mails === undefined ? (
+        <p>Lade …</p>
+      ) : mails.length === 0 ? (
+        <p>Du hast noch keine Mail weitergeleitet. Für jede übernommene Hersteller-Mail gibt es {COIN_RULES.email} Coins.</p>
+      ) : (
+        <>
+          <p className="small">
+            {mails.length === 1 ? '1 Mail' : `${mails.length} Mails`} weitergeleitet, davon {done} übernommen.
+          </p>
+          <ul className="my-mail-list">
+            {[...mails].sort((a, b) => Number(b.status === 'neu') - Number(a.status === 'neu')).map((m) => {
+              const info = mailStatusInfo(m.status)
+              return (
+                <li key={m.id}>
+                  <strong>{cleanSubject(m.subject)}</strong>
+                  <span className="small">{formatDate(m.received_at)}</span>
+                  <span className={`mail-status ${info.tone}`}>
+                    {info.tone === 'ok' ? <CheckIcon size={18} /> : info.tone === 'off' ? <XIcon size={18} /> : <ClockIcon size={18} />} {info.label}
+                  </span>
+                  <span className="small">{info.hint}</span>
+                </li>
+              )
+            })}
+          </ul>
+          <button type="button" onClick={load}>
+            ↻ Aktualisieren
+          </button>
+        </>
+      )}
+    </div>
+  )
 }
 
 /** Admins: Herstellerbestätigungen, die auf Freigabe warten. */
@@ -431,23 +475,18 @@ export function EmailImport({
 
       {!analysis && withInbox && (
         <div className="card stack" data-section="forward">
-          <h2 className="box-title">1. Herstellerbestätigung weiterleiten</h2>
-          <p>Leite die Antwort des Herstellers weiter an:</p>
+          <h2 className="box-title">{isAdmin ? '1. ' : ''}Herstellerbestätigung weiterleiten</h2>
+          <p>{isAdmin ? 'Leite die Antwort des Herstellers weiter an:' : 'Hat dir ein Hersteller geantwortet? Leite die Mail an diese Adresse weiter:'}</p>
           <p className="inbound-address">
             {INBOUND_ADDRESS.split('@')[0]}
             <wbr />@{INBOUND_ADDRESS.split('@')[1]}
           </p>
-          <div className="photo-buttons">
-            <a className="photo-button secondary" href="/wheatshield.vcf" download="Wheat Shield.vcf">
-              <UserPlusIcon /> Zu Kontakten
-            </a>
-            <button type="button" className="photo-button secondary" onClick={() => void copyAddress()}>
-              <CopyIcon /> {copied ? 'Kopiert' : 'Kopieren'}
-            </button>
-          </div>
+          <button type="button" className="big-secondary" onClick={() => void copyAddress()}>
+            <CopyIcon /> {copied ? 'Adresse kopiert' : 'Adresse kopieren'}
+          </button>
           {!isAdmin && <p className="small">Weitergeleitete Mails prüft ein Admin und gibt die Bestätigung frei.</p>}
           <p className="small">
-            <strong>Wichtig:</strong> von {userEmail ? <strong>{userEmail}</strong> : 'deiner Login-Adresse'} weiterleiten.
+            <strong>Wichtig:</strong> Leite die Mail von der Adresse weiter, mit der du hier angemeldet bist{userEmail ? <> (<strong>{userEmail}</strong>)</> : ''}.
           </p>
           <details className="howto-details">
             <summary>So geht das Weiterleiten</summary>
@@ -457,9 +496,14 @@ export function EmailImport({
               <li>Als Empfänger „Wheat Shield“ wählen (oder die Adresse oben eintragen).</li>
               <li>Senden{isAdmin ? ' – die Mail erscheint nach kurzer Zeit oben im Posteingang' : ''}.</li>
             </ol>
+            <a className="button" href="/wheatshield.vcf" download="Wheat Shield.vcf">
+              <UserPlusIcon /> Adresse als Kontakt speichern
+            </a>
           </details>
         </div>
       )}
+
+      {!analysis && !isAdmin && <MyMails />}
 
       {!analysis && withInbox && isAdmin && <p className="or-divider">– oder –</p>}
 
