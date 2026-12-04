@@ -7,9 +7,11 @@ export interface ManufacturerRule {
   id: string
   manufacturer: string
   domain: string | null
-  rule: 'spuren_ausgewiesen'
+  rule: 'spuren_ausgewiesen' | 'sortiment_glutenfrei'
   quote: string | null
   source_url: string | null
+  /** Datum der Herstelleraussage (bei `sortiment_glutenfrei`: Beginn der 6 Monate Gültigkeit) */
+  confirmed_at: string | null
 }
 
 /** Gleiche Liste wie in app_admins (Migration 20261206000000) */
@@ -22,7 +24,7 @@ const listeners = new Set<() => void>()
 /** Regeln laden (beim Start und nach Änderungen). Fehlt die Tabelle noch, bleibt die Liste leer. */
 export async function loadRules(): Promise<ManufacturerRule[]> {
   if (!supabase) return cache
-  const { data, error } = await supabase.from('manufacturer_rules').select('id, manufacturer, domain, rule, quote, source_url')
+  const { data, error } = await supabase.from('manufacturer_rules').select('id, manufacturer, domain, rule, quote, source_url, confirmed_at')
   if (!error) {
     cache = (data ?? []) as ManufacturerRule[]
     version++
@@ -45,20 +47,42 @@ const norm = (s: string | null | undefined) =>
     .replace(/[^a-z0-9äöüß]+/g, ' ')
     .trim()
 
-/** Passende Regel für ein Produkt: gleiche Domain oder Marke/Hersteller beginnt mit dem Regel-Namen. */
-export function ruleFor(p: { brand?: string | null; contact_domain?: string | null; source_url?: string | null }): ManufacturerRule | null {
+type RuleTarget = { brand?: string | null; contact_domain?: string | null; source_url?: string | null }
+
+function matches(r: ManufacturerRule, p: RuleTarget): boolean {
   const domain = p.contact_domain ?? hostOf(p.source_url)
   const brand = norm(p.brand)
-  return (
-    cache.find(
-      (r) => (r.domain && domain && (domain === r.domain || domain.endsWith(`.${r.domain}`))) || (brand && norm(r.manufacturer) && brand.startsWith(norm(r.manufacturer))),
-    ) ?? null
+  return Boolean(
+    (r.domain && domain && (domain === r.domain || domain.endsWith(`.${r.domain}`))) || (brand && norm(r.manufacturer) && brand.startsWith(norm(r.manufacturer))),
   )
 }
 
-export async function addRule(rule: Omit<ManufacturerRule, 'id' | 'rule'>): Promise<void> {
+/** Regel „Spuren werden immer ausgewiesen“ für ein Produkt: gleiche Domain oder Marke/Hersteller beginnt mit dem Regel-Namen. */
+export function ruleFor(p: RuleTarget): ManufacturerRule | null {
+  return cache.find((r) => r.rule === 'spuren_ausgewiesen' && matches(r, p)) ?? null
+}
+
+/** Aussage des Herstellers für sein ganzes Sortiment („alle Produkte glutenfrei“), neueste zuerst. */
+export function rangeRuleFor(p: RuleTarget): ManufacturerRule | null {
+  return (
+    cache
+      .filter((r) => r.rule === 'sortiment_glutenfrei' && r.confirmed_at && matches(r, p))
+      .sort((a, b) => (b.confirmed_at ?? '').localeCompare(a.confirmed_at ?? ''))[0] ?? null
+  )
+}
+
+/** Beide Regeln als Eingabe für die Einstufung. */
+export function rulesFor(p: RuleTarget) {
+  const range = rangeRuleFor(p)
+  return {
+    manufacturerRule: ruleFor(p),
+    manufacturerRange: range ? { manufacturer: range.manufacturer, quote: range.quote, confirmed_at: range.confirmed_at! } : null,
+  }
+}
+
+export async function addRule(rule: Omit<ManufacturerRule, 'id' | 'rule' | 'confirmed_at'> & { rule?: ManufacturerRule['rule']; confirmed_at?: string | null }): Promise<void> {
   if (!supabase) throw new Error('Ohne Datenbank nicht möglich')
-  const { error } = await supabase.from('manufacturer_rules').insert({ ...rule, rule: 'spuren_ausgewiesen' })
+  const { error } = await supabase.from('manufacturer_rules').insert({ ...rule, rule: rule.rule ?? 'spuren_ausgewiesen' })
   if (error) throw new Error(error.message)
   await loadRules()
 }

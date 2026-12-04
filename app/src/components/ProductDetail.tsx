@@ -1,5 +1,5 @@
 import { track } from '../lib/track'
-import { addRule, deleteRule, ruleFor, useRulesVersion } from '../lib/rules'
+import { addRule, deleteRule, ruleFor, rangeRuleFor, rulesFor, useRulesVersion } from '../lib/rules'
 import { approveConfirmation } from '../lib/approvals'
 import { hostOf } from '../lib/contact'
 import { useEffect, useMemo, useState } from 'react'
@@ -51,7 +51,7 @@ export function ProductDetail({
   const result = useMemo(
     () =>
       classify({
-        manufacturerRule: ruleFor(product),
+        ...rulesFor(product),
         ingredientsText: product.ingredients_text,
         labelText: product.label_text,
         certifiedLabel: product.certified_label,
@@ -355,12 +355,27 @@ function NotesCard({ productId, isAdmin, onChange }: { productId: string; isAdmi
 function RuleCard({ product, isAdmin }: { product: Product; isAdmin: boolean }) {
   useRulesVersion()
   const rule = ruleFor(product)
+  const range = rangeRuleFor(product)
   const [open, setOpen] = useState(false)
   const [manufacturer, setManufacturer] = useState(product.brand ?? '')
   const [domain, setDomain] = useState(product.contact_domain ?? (product.source_url ? (hostOf(product.source_url) ?? '') : ''))
   const [quote, setQuote] = useState('')
   const [source, setSource] = useState('')
   const [error, setError] = useState<string | null>(null)
+  if (range && !rule)
+    return (
+      <div className="card stack" aria-label="Hersteller-Aussage zum Sortiment">
+        <h3>Aussage von {range.manufacturer}</h3>
+        <p>Der Hersteller hat am {formatDate(range.confirmed_at ?? '')} für sein ganzes Sortiment Glutenfreiheit bestätigt. Sie gilt 6 Monate.</p>
+        {range.quote && <p className="notice-box">„{range.quote}“</p>}
+        {isAdmin && (
+          <button type="button" className="text-button" onClick={() => void deleteRule(range.id).catch((e) => setError(String(e)))}>
+            Aussage entfernen
+          </button>
+        )}
+        {error && <p className="error">{error}</p>}
+      </div>
+    )
   if (rule)
     return (
       <div className="card stack" aria-label="Hersteller-Regel">

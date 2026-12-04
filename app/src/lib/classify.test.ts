@@ -234,3 +234,18 @@ describe('Begründung mit gefundenen Wörtern', () => {
     expect(item.words?.map((w) => w.word)).toEqual(['Weizen'])
   })
 })
+
+describe('Sortiment-Aussage des Herstellers', () => {
+  const base = { ingredientsText: 'Reis, Zucker', now: new Date('2026-12-04T00:00:00Z') }
+  const range = { manufacturer: 'Fuchs', quote: 'Alle unsere Produkte sind glutenfrei.', confirmed_at: '2026-11-01' }
+  it('gilt für ein Produkt des Herstellers ohne eigene Bestätigung', () => {
+    expect(classify({ ...base, manufacturerRange: range }).status).toBe('verified_gluten_free')
+  })
+  it('läuft nach 6 Monaten ab', () => {
+    expect(classify({ ...base, manufacturerRange: { ...range, confirmed_at: '2026-01-01' } }).status).toBe('unverified_gluten_free')
+  })
+  it('eine Absage zum Produkt geht vor', () => {
+    const r = classify({ ...base, manufacturerRange: range, confirmations: [{ confirmed_at: '2026-11-15', confirms_gluten_free: false, approved_at: null }] })
+    expect(r.status).not.toBe('verified_gluten_free')
+  })
+})

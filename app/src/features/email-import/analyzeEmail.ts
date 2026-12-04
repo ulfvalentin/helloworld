@@ -46,7 +46,7 @@ export interface AiReading {
   date: string
   applies_to_all?: boolean
   scope_quote?: string
-  products: { name: string; brand: string; barcode: string; verdict: Verdict; quote: string }[]
+  products: { name: string; brand: string; barcode: string; article_number?: string; verdict: Verdict; quote: string }[]
 }
 
 export interface AnalyzeDeps {
@@ -72,7 +72,7 @@ export function mergeAnalysis(parsed: ParsedEmail, ai: AiReading | null, aiError
       brand: clean(p.brand) || manufacturer,
       barcode: digits(p.barcode),
       verdict: p.verdict,
-      quote: clean(p.quote) || null,
+      quote: [clean(p.quote), clean(p.article_number) && `(Artikelnummer ${clean(p.article_number)})`].filter(Boolean).join(' ') || null,
     }))
     .filter((p) => p.name || p.barcode)
   const fallback: MailProduct[] =
