@@ -6,16 +6,20 @@ export async function countReview(): Promise<{ products: number; notes: number }
     // Demo: aus dem Browser-Speicher zählen
     try {
       const products = (JSON.parse(localStorage.getItem('glutencheck.products.v1') ?? '[]') as { reviewed_at?: string | null }[]).filter((x) => x.reviewed_at === null).length
-      const notes = (JSON.parse(localStorage.getItem('ws-demo-notes') ?? '[]') as { status: string }[]).filter((x) => x.status === 'neu').length
+      const notes = (JSON.parse(localStorage.getItem('ws-demo-notes') ?? '[]') as { status: string; seen_at?: string | null }[]).filter((x) => x.status === 'neu' && !x.seen_at).length
       return { products, notes }
     } catch {
       return { products: 0, notes: 0 }
     }
   }
-  const [p, n] = await Promise.all([
-    supabase.from('products').select('id', { count: 'exact', head: true }).is('reviewed_at', null),
-    supabase.from('product_notes').select('id', { count: 'exact', head: true }).eq('status', 'neu'),
-  ])
+  const noteCount = async () => {
+    const q = supabase!.from('product_notes').select('id', { count: 'exact', head: true }).eq('status', 'neu')
+    const withSeen = await q.is('seen_at', null)
+    if (!withSeen.error) return withSeen
+    // Datenbank noch ohne seen_at: alle offenen zählen
+    return await supabase!.from('product_notes').select('id', { count: 'exact', head: true }).eq('status', 'neu')
+  }
+  const [p, n] = await Promise.all([supabase.from('products').select('id', { count: 'exact', head: true }).is('reviewed_at', null), noteCount()])
   return { products: p.error ? 0 : (p.count ?? 0), notes: n.error ? 0 : (n.count ?? 0) }
 }
 

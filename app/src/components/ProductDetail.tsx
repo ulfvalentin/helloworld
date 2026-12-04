@@ -10,7 +10,7 @@ import { contactDomain } from '../lib/contact'
 import { formatDate, infoAge } from '../lib/infoAge'
 import { lookupManufacturer } from '../lib/manufacturer'
 import { repository } from '../lib/repository'
-import { addNote, listNotes, markNoteDone, type ProductNote } from '../lib/notes'
+import { addNote, listNotes, markNoteDone, markNotesSeen, type ProductNote } from '../lib/notes'
 import { markReviewed } from '../lib/review'
 import type { ManufacturerConfirmation, Product } from '../types'
 import { CheckIcon, XIcon } from './icons'
@@ -84,6 +84,16 @@ export function ProductDetail({
   const site = product.source_url ?? (reach.domain ? `https://${reach.domain}` : null)
   const [formOpen, setFormOpen] = useState(false)
   useEffect(() => track('product_viewed', { status: result.status }), [product.id])
+  // Ein Admin hat das Produkt angesehen: „Neu“ und offene Anmerkungen gelten als gesehen, die Hinweise verschwinden
+  useEffect(() => {
+    if (!isAdmin) return
+    void (async () => {
+      if (product.reviewed_at === null) await markReviewed(product.id).catch(() => undefined)
+      await markNotesSeen(product.id).catch(() => undefined)
+      onReviewChange?.()
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product.id, isAdmin])
   return (
     <div className="stack" data-page="product">
       <button type="button" className="text-button back-link" onClick={onBack}>
@@ -127,23 +137,7 @@ export function ProductDetail({
       {isAdmin && product.reviewed_at === null && (
         <div className="card stack review-card" role="status">
           <h3>Neu in der Datenbank</h3>
-          <p>Dieses Produkt wurde noch nicht von einem Admin kontrolliert. Bitte ansehen, bei Bedarf korrigieren (unten „Bearbeiten“) und dann bestätigen.</p>
-          <button
-            type="button"
-            className="primary"
-            onClick={async () => {
-              try {
-                await markReviewed(product.id)
-                const fresh = await repository.getById(product.id)
-                if (fresh) onChange(fresh)
-                onReviewChange?.()
-              } catch (e) {
-                alert(e instanceof Error ? e.message : String(e))
-              }
-            }}
-          >
-            Kontrolliert – in Ordnung
-          </button>
+          <p>Dieses Produkt war noch nicht kontrolliert. Du hast es jetzt angesehen – der Hinweis ist danach überall weg. Korrigieren kannst du unten unter „Bearbeiten“.</p>
         </div>
       )}
 
