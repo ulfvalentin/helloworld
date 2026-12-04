@@ -81,7 +81,26 @@ export default function App() {
   const [intro, setIntro] = useState(() => !onboardingSeen())
   /** neue, ungeöffnete Mails im Posteingang (grüner Punkt auf Start-Kachel und Reiter) */
   const [newMails, setNewMails] = useState(0)
-  const [isAdmin, setIsAdmin] = useState(false)
+  const [realAdmin, setRealAdmin] = useState(false)
+  /** Admins können die App so ansehen, wie ein normaler Nutzer sie sieht (nur die Anzeige; die Rechte bleiben bei der Datenbank) */
+  const [viewAsUser, setViewAsUser] = useState(() => {
+    try {
+      return sessionStorage.getItem('ws-view-as-user') === '1'
+    } catch {
+      return false
+    }
+  })
+  const isAdmin = realAdmin && !viewAsUser
+  const toggleViewAsUser = () => {
+    const next = !viewAsUser
+    setViewAsUser(next)
+    try {
+      sessionStorage.setItem('ws-view-as-user', next ? '1' : '0')
+    } catch {
+      // egal
+    }
+    setView({ kind: 'home' })
+  }
   // Prüf-Module gleich beim Start laden (sonst fehlen sie nach einem Update beim ersten Prüfen)
   useEffect(() => {
     void loadCheckModules().catch(() => undefined)
@@ -93,8 +112,8 @@ export default function App() {
   }
   // Admin-Rechte und Hersteller-Regeln nach der Anmeldung laden
   useEffect(() => {
-    if (supabase && !session) return setIsAdmin(false)
-    void checkAdmin().then(setIsAdmin)
+    if (supabase && !session) return setRealAdmin(false)
+    void checkAdmin().then(setRealAdmin)
     track('app_open', { standalone: isStandalone() })
     void loadRules()
   }, [session])
@@ -149,6 +168,8 @@ export default function App() {
               onSignOut={() => supabase!.auth.signOut()}
               onIntro={() => setIntro(true)}
               onStats={isAdmin ? () => setView({ kind: 'stats' }) : undefined}
+              onViewAs={realAdmin ? toggleViewAsUser : undefined}
+              viewingAsUser={viewAsUser}
               updateAvailable={update.available}
               onUpdate={() => setShowUpdate(true)}
             />
@@ -159,6 +180,14 @@ export default function App() {
         <p className="notice">
           Demo – Daten nur auf diesem Gerät
         </p>
+      )}
+      {realAdmin && viewAsUser && (
+        <div className="view-as-banner" role="status">
+          <span>Du siehst die App als <strong>normaler Nutzer</strong>.</span>
+          <button type="button" onClick={toggleViewAsUser}>
+            Zurück zur Admin-Ansicht
+          </button>
+        </div>
       )}
       <main>
         {session === undefined ? (
