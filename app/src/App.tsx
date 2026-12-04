@@ -17,6 +17,7 @@ import { CheckWizard } from './features/check-wizard/CheckWizard'
 import { EmailImport } from './features/email-import'
 import { countNewInbox } from './features/email-import/inbox'
 import { checkAdmin, loadRules } from './lib/rules'
+import { countReview } from './lib/review'
 import { FeedbackPage } from './features/feedback'
 import { ScanPage } from './features/scan-page'
 import { repository } from './lib/repository'
@@ -85,7 +86,11 @@ export default function App() {
   useEffect(() => {
     void loadCheckModules().catch(() => undefined)
   }, [])
-  const refreshMails = () => void countNewInbox().then(setNewMails)
+  const [review, setReview] = useState({ products: 0, notes: 0 })
+  const refreshMails = () => {
+    void countNewInbox().then(setNewMails)
+    void countReview().then(setReview)
+  }
   // Admin-Rechte und Hersteller-Regeln nach der Anmeldung laden
   useEffect(() => {
     if (supabase && !session) return setIsAdmin(false)
@@ -163,7 +168,7 @@ export default function App() {
         ) : needsLogin ? (
           <Login />
         ) : view.kind === 'home' ? (
-          <Home onOpenProduct={(product) => setView({ kind: 'product', product })} newMails={isAdmin ? newMails : 0} readyChecks={readyCount} onOpen={(kind) => (kind === 'scan' ? openScan() : setView({ kind }))} />
+          <Home onOpenProduct={(product) => setView({ kind: 'product', product })} newMails={isAdmin ? newMails : 0} reviewProducts={isAdmin ? review.products : 0} reviewNotes={isAdmin ? review.notes : 0} readyChecks={readyCount} onOpen={(kind) => (kind === 'scan' ? openScan() : setView({ kind }))} />
         ) : view.kind === 'scan' ? (
           <CheckWizard
             key={wizardKey}
@@ -171,10 +176,12 @@ export default function App() {
             saved={lastSaved}
             onDismissSaved={() => setLastSaved(null)}
             onOpenJob={openJob}
+            isAdmin={isAdmin}
             onOpenProduct={(product) => setView({ kind: 'product', product, from: 'scan' })}
           />
         ) : view.kind === 'draft' ? (
           <ScanPage
+            isAdmin={isAdmin}
             key={view.id}
             draft={view.draft}
             onAddPhotos={(files, carry) => scan.addPhotos(view.job ?? null, files, carry)}
@@ -206,11 +213,12 @@ export default function App() {
         ) : view.kind === 'email' ? (
           <EmailImport isAdmin={isAdmin} onInboxChange={refreshMails} userEmail={session?.user.email ?? null} onSaved={(product, notice) => setView({ kind: 'product', product, notice })} />
         ) : view.kind === 'list' ? (
-          <ProductList onOpen={(product) => setView({ kind: 'product', product })} />
+          <ProductList isAdmin={isAdmin} onOpen={(product) => setView({ kind: 'product', product })} />
         ) : (
           <ProductDetail
             isAdmin={isAdmin}
             onOpenEmail={() => setView({ kind: 'email' })}
+            onReviewChange={refreshMails}
             product={view.product}
             notice={view.notice}
             onRescan={() => setView({ kind: 'scan' })}
@@ -270,6 +278,7 @@ export default function App() {
             onClick={() => setView({ kind: 'list' })}
           >
             <DatabaseIcon size={24} /> Datenbank
+            {isAdmin && review.products + review.notes > 0 && <span className="nav-dot green" aria-label="Neues zur Kontrolle" />}
           </button>
           <button
             className={tab === 'email' ? 'active' : ''}

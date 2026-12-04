@@ -461,9 +461,9 @@ export function EmailImport({
         </div>
       )}
 
-      {!analysis && withInbox && <p className="or-divider">– oder –</p>}
+      {!analysis && withInbox && isAdmin && <p className="or-divider">– oder –</p>}
 
-      {!analysis && (
+      {!analysis && isAdmin && (
         <div className="card stack" data-section="manual">
           <h2 className="box-title">{withInbox ? '2. ' : ''}Hersteller-E-Mail manuell hinzufügen</h2>
           {withInbox && !manualOpen ? (

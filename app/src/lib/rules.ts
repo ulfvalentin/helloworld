@@ -72,7 +72,14 @@ export async function deleteRule(id: string): Promise<void> {
 
 /** Ist der angemeldete Nutzer Admin? (Datenbankfunktion is_admin; ohne Datenbank: ja, Demo) */
 export async function checkAdmin(): Promise<boolean> {
-  if (!supabase) return true
+  // Demo ohne Datenbank: Admin; zum Ausprobieren der Nutzer-Ansicht localStorage 'ws-demo-role' = 'user'
+  if (!supabase) {
+    try {
+      return localStorage.getItem('ws-demo-role') !== 'user'
+    } catch {
+      return true
+    }
+  }
   const { data, error } = await supabase.rpc('is_admin')
   if (!error) return data === true
   // Datenbank noch ohne is_admin (Migration 20261206000000 fehlt): zur Anzeige an der Login-Adresse erkennen.

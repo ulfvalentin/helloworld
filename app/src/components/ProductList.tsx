@@ -29,9 +29,10 @@ export function displayBrand(s: string | null): string | null {
   return t || s
 }
 
-export function ProductList({ onOpen }: { onOpen: (p: Product) => void }) {
+export function ProductList({ onOpen, isAdmin = false }: { onOpen: (p: Product) => void; isAdmin?: boolean }) {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<GlutenStatus | ''>('')
+  const [onlyNew, setOnlyNew] = useState(false)
   const [products, setProducts] = useState<Product[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [sort, setSort] = useState<'recent' | 'name'>(() => {
@@ -69,7 +70,8 @@ export function ProductList({ onOpen }: { onOpen: (p: Product) => void }) {
   }, [search])
 
   const count = (v: GlutenStatus | '') => (products ?? []).filter((p) => !v || p.status === v).length
-  const filtered = products?.filter((p) => !filter || p.status === filter) ?? []
+  const newCount = isAdmin ? (products ?? []).filter((p) => p.reviewed_at === null).length : 0
+  const filtered = products?.filter((p) => (!filter || p.status === filter) && (!onlyNew || p.reviewed_at === null)) ?? []
   const shown = sort === 'name' ? [...filtered].sort((a, b) => displayName(a.name).localeCompare(displayName(b.name), 'de')) : filtered
   return (
     <div className="page stack" data-page="list">
@@ -87,6 +89,11 @@ export function ProductList({ onOpen }: { onOpen: (p: Product) => void }) {
       />
       <div className="filter-wrap">
       <div className="filter-chips" role="group" aria-label="Nach Bewertung filtern">
+        {isAdmin && newCount > 0 && (
+          <button type="button" className={`review-chip${onlyNew ? ' active' : ''}`} aria-pressed={onlyNew} onClick={() => setOnlyNew(!onlyNew)}>
+            Zur Kontrolle ({newCount})
+          </button>
+        )}
         {FILTERS.map((f) => (
           <button
             key={f.value || 'alle'}
@@ -115,6 +122,7 @@ export function ProductList({ onOpen }: { onOpen: (p: Product) => void }) {
               type="button"
               onClick={() => {
                 setFilter('')
+                setOnlyNew(false)
                 setSearch('')
               }}
             >
@@ -154,7 +162,10 @@ export function ProductList({ onOpen }: { onOpen: (p: Product) => void }) {
                   >
                     <Thumb url={p.image_url} letter={name.charAt(0)} />
                     <span className="product-row-text">
-                      <strong>{name}</strong>
+                      <strong>
+                        {isAdmin && p.reviewed_at === null && <span className="new-tag">Neu</span>}
+                        {name}
+                      </strong>
                       {brand && <span className="product-row-brand">{brand}</span>}
                       <span className="product-row-status">
                         <StatusIcon status={p.status} size={22} /> {STATUS_META[p.status].short}

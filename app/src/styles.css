@@ -556,3 +556,21 @@ details.details-card[open] > summary::after { content: '▾'; }
 .usage-table { width: 100%; border-collapse: collapse; font-size: 15px; }
 .usage-table th { text-align: left; color: var(--ws-text-2); font-weight: 700; padding: 6px 4px; border-bottom: 1px solid var(--ws-border); }
 .usage-table td { padding: 8px 4px; border-bottom: 1px solid var(--ws-border); }
+
+/* Kontrolle neuer Produkte und Anmerkungen */
+.review-card { border: 2px solid var(--st-warn-line); background: var(--st-warn-tint); }
+.note-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ws-space-3); }
+.note-list li { border-left: 3px solid var(--ws-gold); padding-left: var(--ws-space-3); display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.note-list li.done { opacity: 0.65; border-left-color: var(--ws-border); }
+.note-list p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-list small { font-size: 15px; color: var(--ws-text-2); }
+.new-tag { display: inline-block; margin-right: 6px; padding: 0 8px; border-radius: 10px; background: var(--ws-gold); color: #1B2B3A; font-size: 13px; font-weight: 800; vertical-align: 2px; }
+.filter-chips button.review-chip { border: 2px solid var(--ws-gold); }
+
+/* „Bewegung reduzieren“: Ähren fliegen nicht, sondern erscheinen am Schild und blenden wieder aus (nur Deckkraft) */
+@keyframes ss-fade { 0%, 100% { opacity: 0; } 18%, 48% { opacity: 1; } 62% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ss-ear, .ss-ear-2 { display: grid; animation-name: ss-fade; animation-duration: 3.6s; transform: translate(-50%, -50%) rotate(var(--a)) translateY(-72px) rotate(calc(-1 * var(--a))); }
+  .ss-shield { animation: ss-hit 3.6s ease-out infinite; }
+  .ss-ring { animation-duration: 8s; }
+}
