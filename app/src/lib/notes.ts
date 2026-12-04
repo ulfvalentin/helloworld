@@ -55,3 +55,29 @@ export async function markNoteDone(id: string): Promise<void> {
   if (error) throw new Error(error.message)
   if (!data?.length) throw new Error('Nur Admins können Anmerkungen abschließen.')
 }
+
+export interface OpenNote extends ProductNote {
+  product: { name: string | null; brand: string | null } | null
+}
+
+/** Alle offenen Anmerkungen mit Produktname, neueste zuerst (Admins sehen alle; andere bekommen nur ihre eigenen). */
+export async function listOpenNotes(): Promise<OpenNote[]> {
+  if (!supabase) {
+    let products: { id: string; name: string | null; brand: string | null }[] = []
+    try {
+      products = JSON.parse(localStorage.getItem('glutencheck.products.v1') ?? '[]')
+    } catch {
+      // egal
+    }
+    return demo()
+      .filter((n) => n.status === 'neu')
+      .map((n) => ({ ...n, product: products.find((p) => p.id === n.product_id) ?? null }))
+  }
+  const { data, error } = await supabase
+    .from('product_notes')
+    .select('id, product_id, author_email, note, status, created_at, product:products(name, brand)')
+    .eq('status', 'neu')
+    .order('created_at', { ascending: false })
+    .limit(100)
+  return error ? [] : ((data ?? []) as unknown as OpenNote[])
+}

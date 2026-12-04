@@ -147,6 +147,8 @@ export function ProductDetail({
         </div>
       )}
 
+      {isAdmin && <NotesCard productId={product.id} isAdmin onChange={onReviewChange} />}
+
       {(site || reach.email) && (
         <div className="card stack" aria-label="Hersteller">
           <h3>Hersteller</h3>
@@ -236,7 +238,7 @@ export function ProductDetail({
       </div>
 
       <ScanPhotos productId={product.id} />
-      <NotesCard productId={product.id} isAdmin={isAdmin} onChange={onReviewChange} />
+      {!isAdmin && <NotesCard productId={product.id} isAdmin={false} onChange={onReviewChange} />}
       {isAdmin && <RuleCard product={product} isAdmin={isAdmin} />}
 
       {isAdmin ? (

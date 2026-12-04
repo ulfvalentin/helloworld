@@ -5,6 +5,7 @@ import { repository } from '../lib/repository'
 import type { GlutenStatus, Product } from '../types'
 import { StatusIcon } from './statusIcons'
 import { StatusInfo } from './StatusInfo'
+import { listOpenNotes, type OpenNote } from '../lib/notes'
 
 const FILTERS: { value: GlutenStatus | ''; label: string }[] = [
   { value: '', label: 'Alle' },
@@ -33,6 +34,11 @@ export function ProductList({ onOpen, isAdmin = false }: { onOpen: (p: Product) 
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<GlutenStatus | ''>('')
   const [onlyNew, setOnlyNew] = useState(false)
+  const [openNotes, setOpenNotes] = useState<OpenNote[]>([])
+  useEffect(() => {
+    if (isAdmin) void listOpenNotes().then(setOpenNotes)
+  }, [isAdmin])
+  const noteIds = new Set(openNotes.map((n) => n.product_id))
   const [products, setProducts] = useState<Product[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [sort, setSort] = useState<'recent' | 'name'>(() => {
@@ -70,8 +76,9 @@ export function ProductList({ onOpen, isAdmin = false }: { onOpen: (p: Product) 
   }, [search])
 
   const count = (v: GlutenStatus | '') => (products ?? []).filter((p) => !v || p.status === v).length
-  const newCount = isAdmin ? (products ?? []).filter((p) => p.reviewed_at === null).length : 0
-  const filtered = products?.filter((p) => (!filter || p.status === filter) && (!onlyNew || p.reviewed_at === null)) ?? []
+  const needsReview = (p: Product) => p.reviewed_at === null || noteIds.has(p.id)
+  const newCount = isAdmin ? (products ?? []).filter(needsReview).length : 0
+  const filtered = products?.filter((p) => (!filter || p.status === filter) && (!onlyNew || needsReview(p))) ?? []
   const shown = sort === 'name' ? [...filtered].sort((a, b) => displayName(a.name).localeCompare(displayName(b.name), 'de')) : filtered
   return (
     <div className="page stack" data-page="list">
@@ -87,6 +94,31 @@ export function ProductList({ onOpen, isAdmin = false }: { onOpen: (p: Product) 
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
+      {isAdmin && openNotes.length > 0 && (
+        <section className="card stack review-card" aria-label="Offene Anmerkungen">
+          <h3>Anmerkungen von Nutzern ({openNotes.length})</h3>
+          <ul className="note-list">
+            {openNotes.slice(0, 5).map((n) => (
+              <li key={n.id}>
+                <p>„{n.note.length > 140 ? `${n.note.slice(0, 140)} …` : n.note}“</p>
+                <small>
+                  {n.author_email?.split('@')[0] ?? 'Nutzer'} · {n.created_at.slice(0, 10).replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3.$2.$1')} · zu {displayName(n.product?.name ?? null)}
+                </small>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    void repository.getById(n.product_id).then((p) => p && onOpen(p))
+                  }}
+                >
+                  Produkt öffnen
+                </button>
+              </li>
+            ))}
+          </ul>
+          {openNotes.length > 5 && <p className="small">Weitere findest du mit dem Filter „Zur Kontrolle“.</p>}
+        </section>
+      )}
       <div className="filter-wrap">
       <div className="filter-chips" role="group" aria-label="Nach Bewertung filtern">
         {isAdmin && newCount > 0 && (
@@ -164,6 +196,7 @@ export function ProductList({ onOpen, isAdmin = false }: { onOpen: (p: Product) 
                     <span className="product-row-text">
                       <strong>
                         {isAdmin && p.reviewed_at === null && <span className="new-tag">Neu</span>}
+                        {isAdmin && noteIds.has(p.id) && <span className="new-tag note">Anmerkung</span>}
                         {name}
                       </strong>
                       {brand && <span className="product-row-brand">{brand}</span>}
