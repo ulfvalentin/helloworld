@@ -6,6 +6,8 @@ export interface ProductNote {
   author_email: string | null
   note: string
   status: 'neu' | 'erledigt'
+  /** wann ein Admin sie zum ersten Mal gesehen hat (fehlt bei alter Datenbank) */
+  seen_at?: string | null
   created_at: string
 }
 
@@ -70,14 +72,33 @@ export async function listOpenNotes(): Promise<OpenNote[]> {
       // egal
     }
     return demo()
-      .filter((n) => n.status === 'neu')
+      .filter((n) => n.status === 'neu' && !n.seen_at)
       .map((n) => ({ ...n, product: products.find((p) => p.id === n.product_id) ?? null }))
   }
-  const { data, error } = await supabase
-    .from('product_notes')
-    .select('id, product_id, author_email, note, status, created_at, product:products(name, brand)')
-    .eq('status', 'neu')
-    .order('created_at', { ascending: false })
-    .limit(100)
+  const query = (unseenOnly: boolean) => {
+    let q = supabase!
+      .from('product_notes')
+      .select('id, product_id, author_email, note, status, created_at, product:products(name, brand)')
+      .eq('status', 'neu')
+      .order('created_at', { ascending: false })
+      .limit(100)
+    if (unseenOnly) q = q.is('seen_at', null)
+    return q
+  }
+  let { data, error } = await query(true)
+  // Datenbank noch ohne seen_at (Migration 20261209000000): alle offenen zeigen
+  if (error && /seen_at/.test(error.message)) ({ data, error } = await query(false))
   return error ? [] : ((data ?? []) as unknown as OpenNote[])
+}
+
+/** Admin hat das Produkt angesehen: seine offenen Anmerkungen gelten als gesehen (kein Hinweis mehr, bleiben aber stehen). */
+export async function markNotesSeen(productId: string): Promise<void> {
+  if (!supabase) return saveDemo(demo().map((n) => (n.product_id === productId && !n.seen_at ? { ...n, seen_at: new Date().toISOString() } : n)))
+  const { error } = await supabase
+    .from('product_notes')
+    .update({ seen_at: new Date().toISOString() })
+    .eq('product_id', productId)
+    .eq('status', 'neu')
+    .is('seen_at', null)
+  if (error && !/seen_at/.test(error.message)) throw new Error(error.message)
 }
