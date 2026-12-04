@@ -579,3 +579,12 @@ details.details-card[open] > summary::after { content: '▾'; }
 .view-as-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--ws-space-3); margin: 0 calc(var(--ws-space-5) * -1); padding: var(--ws-space-2) var(--ws-space-5); background: #1B2B3A; color: #FFFFFF; font-size: 16px; position: sticky; top: 0; z-index: 25; }
 .view-as-banner button { flex: none; min-height: 40px; height: 40px; padding: 0 14px; font-size: 15px; background: #E0A93B; color: #1B2B3A; box-shadow: none; }
 @media (prefers-color-scheme: dark) { .view-as-banner { background: #2C3B4C; } }
+.new-tag.note { background: var(--st-info-line); color: #FFFFFF; }
+
+/* Einführung: Seiten schieben beim Wischen */
+.onboarding { touch-action: pan-y; }
+.onb-content.slide-next { animation: onb-in-next 0.28s ease-out; }
+.onb-content.slide-back { animation: onb-in-back 0.28s ease-out; }
+@keyframes onb-in-next { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
+@keyframes onb-in-back { from { opacity: 0; transform: translateX(-36px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .onb-content.slide-next, .onb-content.slide-back { animation: fadein 0.2s ease; } }

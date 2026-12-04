@@ -25,6 +25,9 @@ const TIERS: GlutenStatus[] = ['verified_gluten_free', 'unverified_gluten_free',
  */
 export function Onboarding({ onDone }: { onDone: () => void }) {
   const [page, setPage] = useState(0)
+  /** Richtung des letzten Seitenwechsels (für die Schiebe-Animation) */
+  const [dir, setDir] = useState<'next' | 'back'>('next')
+  const touch = useRef<{ x: number; y: number } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [page])
 
@@ -124,9 +127,36 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   ]
   const last = page === pages.length - 1
   const p = pages[page]
+  const go = (to: number) => {
+    if (to < 0 || to >= pages.length) return
+    setDir(to > page ? 'next' : 'back')
+    setPage(to)
+  }
+  // Wischen: nach links = weiter, nach rechts = zurück (nur bei überwiegend waagerechter Bewegung)
+  const onTouchStart = (e: React.TouchEvent) => {
+    touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+  }
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const s = touch.current
+    touch.current = null
+    if (!s) return
+    const dx = e.changedTouches[0].clientX - s.x
+    const dy = e.changedTouches[0].clientY - s.y
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+    if (dx < 0) last ? undefined : go(page + 1)
+    else go(page - 1)
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') go(page + 1)
+      if (e.key === 'ArrowLeft') go(page - 1)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  })
 
   return (
-    <div className="onboarding" role="dialog" aria-modal="true" aria-labelledby="onb-title">
+    <div className="onboarding" role="dialog" aria-modal="true" aria-labelledby="onb-title" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       <div className="onb-top">
         <span className="step-count">
           {page + 1} von {pages.length}
@@ -137,7 +167,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           </button>
         )}
       </div>
-      <div className="onb-content stack" key={page}>
+      <div className={`onb-content stack ${dir === 'next' ? 'slide-next' : 'slide-back'}`} key={page}>
         <h1 id="onb-title" tabIndex={-1} ref={heading}>
           {p.title}
         </h1>
@@ -149,11 +179,11 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             <span key={i} className={i === page ? 'on' : ''} />
           ))}
         </div>
-        <button type="button" className="primary" onClick={() => (last ? finish() : setPage(page + 1))}>
+        <button type="button" className="primary" onClick={() => (last ? finish() : go(page + 1))}>
           {last ? 'Los geht’s' : 'Weiter'}
         </button>
         {page > 0 && (
-          <button type="button" className="text-button" onClick={() => setPage(page - 1)}>
+          <button type="button" className="text-button" onClick={() => go(page - 1)}>
             ‹ Zurück
           </button>
         )}
