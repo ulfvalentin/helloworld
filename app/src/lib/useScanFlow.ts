@@ -72,7 +72,7 @@ export function useScanFlow(onDraft: (d: Draft, jobId: number) => boolean) {
   const busy = Boolean(watched && !watched.draft && !watched.error)
   const canStart = files.length > 0 || barcode.trim().length > 0
 
-  async function run(job: CheckJob, carry: { name?: string | null; brand?: string | null } = {}) {
+  async function run(job: CheckJob, carry: { name?: string | null; brand?: string | null; website?: string | null } = {}) {
     setJobs((js) => [...js, job])
     const started = Date.now()
     try {
@@ -143,13 +143,13 @@ export function useScanFlow(onDraft: (d: Draft, jobId: number) => boolean) {
   }
 
   /** Prüft noch einmal mit den Fotos einer Prüfung plus weiteren (aus der Ergebnisseite). */
-  function addPhotos(fromJob: number | null, more: File[], carry: { barcode: string | null; name: string | null; brand: string | null }) {
+  function addPhotos(fromJob: number | null, more: File[], carry: { barcode: string | null; name: string | null; brand: string | null; website?: string | null }) {
     if (more.length === 0) return
     const before = jobs.find((j) => j.id === fromJob)
     const job = newJob({ files: [...(before?.files ?? []), ...more], barcode: carry.barcode ?? '' })
     if (fromJob !== null) setJobs((js) => js.filter((j) => j.id !== fromJob))
     setWatching(job.id)
-    void run(job, { name: carry.name, brand: carry.brand })
+    void run(job, { name: carry.name, brand: carry.brand, website: carry.website })
   }
 
   /** Nicht mehr auf die Suche warten: Sie läuft weiter, das Ergebnis erscheint in der Liste. */

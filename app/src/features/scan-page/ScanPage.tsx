@@ -41,7 +41,7 @@ export function ScanPage({
   /** Prüft erneut mit den bisherigen plus diesen Fotos; `carry` übernimmt die bisherigen Angaben */
   /** Fotos dieser Prüfung – werden beim Speichern am Produkt abgelegt */
   photos?: File[]
-  onAddPhotos?: (files: File[], carry: { barcode: string | null; name: string | null; brand: string | null }) => void
+  onAddPhotos?: (files: File[], carry: { barcode: string | null; name: string | null; brand: string | null; website?: string | null }) => void
   /** Fortschritt der erneuten Prüfung (`null`: keine läuft) */
   steps?: ProgressStep[] | null
   checkError?: string | null
@@ -93,7 +93,7 @@ export function ScanPage({
       )}
       <PhotoButtons
         disabled={Boolean(steps)}
-        onPick={(files) => onAddPhotos!(files, { barcode: input.barcode, name: input.name, brand: input.brand })}
+        onPick={(files) => onAddPhotos!(files, { barcode: input.barcode, name: input.name, brand: input.brand, website: input.source_url })}
       />
       {steps && <CheckProgress steps={steps} />}
       {checkError && <p className="error">{checkError}</p>}
@@ -111,12 +111,18 @@ export function ScanPage({
       name: input.name,
       brand: input.brand,
       barcode: input.barcode,
-      urls: draft.websites,
+      urls: [...new Set([...(input.source_url ? [input.source_url] : []), ...draft.websites])],
       hints: draft.hints,
     })
     // Angaben, die der Nutzer geändert hat, haben Vorrang
     const next = assembleDraft(
-      { ...context, code: input.barcode ?? context.code, searched: true, manufacturer: found },
+      {
+        ...context,
+        code: input.barcode ?? context.code,
+        searched: true,
+        manufacturer: found,
+        websites: [...new Set([...(input.source_url ? [input.source_url] : []), ...context.websites])],
+      },
       {
         name: input.name !== check.identity.name ? input.name : null,
         brand: input.brand !== (check.identity.brand ?? check.identity.company) ? input.brand : null,
@@ -132,6 +138,8 @@ export function ScanPage({
       brand: prev.brand ?? next.input.brand,
       ingredients_text: next.input.ingredients_text,
       label_text: next.input.label_text,
+      source_url: next.input.source_url ?? prev.source_url,
+      contact_domain: next.input.contact_domain ?? prev.contact_domain,
     }))
     setLooking(false)
   }
