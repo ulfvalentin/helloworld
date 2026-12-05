@@ -117,6 +117,14 @@ function supabaseRepository(): Repository {
         }))
       }
       if (error) throw error
+      // Ein Admin-Eintrag gilt per Trigger sofort als freigegeben; mit approved_at: null bleibt er zur Prüfung offen
+      if (input.approved_at === null)
+        await db
+          .from('manufacturer_confirmations')
+          .update({ approved_at: null, approved_by: null })
+          .eq('product_id', productId)
+          .eq('note', input.note ?? '')
+          .not('approved_at', 'is', null)
       const product = (await repo.getById(productId))!
       // gespeicherten Status aktualisieren, damit Listen/Abfragen in der DB stimmen
       await db.from('products').update({ status: product.status, status_reasons: product.status_reasons }).eq('id', productId)
