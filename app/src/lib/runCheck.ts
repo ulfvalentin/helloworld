@@ -286,7 +286,7 @@ export function assembleDraft(c: CheckContext, override: { name?: string | null;
     image_url: existing?.image_url ?? (manufacturer?.exact ? manufacturer.imageUrl : null) ?? external?.imageUrl ?? null,
     // Die Adresse auf der Packung gilt immer als Seite des Herstellers. Nur ohne erkennbare Adresse wird die
     // gefundene Hersteller-/Händlerseite eingetragen (dort stehen oft mehr Angaben: Allergene, Spuren).
-    ...sourceFields(c.websites[0] ?? null, manufacturer?.found ? (manufacturer.sourceUrl ?? null) : null, existing),
+    ...sourceFields(c.websites[0] ?? existing?.source_url ?? null, manufacturer?.found ? (manufacturer.sourceUrl ?? null) : null, existing),
   }
   const reports = [reportDb(c), reportPhoto(c), reportMfr(c), reportOff(c)]
   const ingredients: IngredientInfo = {
@@ -319,7 +319,7 @@ export function assembleDraft(c: CheckContext, override: { name?: string | null;
 
 export async function runCheck(
   deps: CheckDeps,
-  input: { files: Blob[]; barcode: string; /** vom Nutzer eingegebene Angaben (z. B. beim Nachreichen weiterer Fotos) */ name?: string | null; brand?: string | null },
+  input: { files: Blob[]; barcode: string; /** vom Nutzer eingegebene Angaben (z. B. beim Nachreichen weiterer Fotos) */ name?: string | null; brand?: string | null; /** vom Admin eingetragene Website: hat Vorrang vor der Adresse auf der Packung */ website?: string | null },
   onProgress: (steps: ProgressStep[]) => void = () => {},
 ): Promise<Draft> {
   const progress: ProgressStep[] = ORDER.map((id) => ({ id, label: STEP_LABELS[id], state: 'wartet' }))
@@ -447,6 +447,8 @@ export async function runCheck(
     }
   }
 
+  if (input.website) ctx.websites = [input.website, ...ctx.websites.filter((w) => w !== input.website)]
+
   // ---- 3. Hersteller- und Markenseite: gesucht wird nach Marke + Produktname
   set('hersteller', 'läuft', 'Website durchsuchen …')
   const name = input.name || (ctx.existing?.name ?? ctx.external?.name ?? ctx.reading?.product_name ?? null)
@@ -457,7 +459,7 @@ export async function runCheck(
       name,
       brand,
       barcode: ctx.code,
-      urls: [...(ctx.external?.link ? [ctx.external.link] : []), ...ctx.websites].slice(0, 4),
+      urls: [...new Set([...(ctx.external?.link ? [ctx.external.link] : []), ...ctx.websites, ...(ctx.existing?.source_url ? [ctx.existing.source_url] : [])])].slice(0, 4),
       hints: ctx.hints,
     })
   set('hersteller', 'fertig', reportMfr(ctx).summary)

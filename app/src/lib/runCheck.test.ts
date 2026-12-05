@@ -307,3 +307,13 @@ describe('sourceFields', () => {
     expect(sourceFields('https://www.a.de', null, { source_url: 'https://www.old.de', contact_domain: 'old.de' }).contact_domain).toBe('a.de')
   })
 })
+
+describe('runCheck mit eingetragener Website', () => {
+  it('nutzt die eingetragene Website für die Suche und speichert sie am Produkt', async () => {
+    const d = deps()
+    const draft = await runCheck(d, { files: photo, barcode: '', website: 'https://www.mondamin-sweet-dishes.de' }, () => {})
+    const q = (d.lookupManufacturer as ReturnType<typeof vi.fn>).mock.calls[0][0]
+    expect(q.urls[0]).toBe('https://www.mondamin-sweet-dishes.de')
+    expect(draft.input.source_url).toBe('https://www.mondamin-sweet-dishes.de')
+  })
+})
