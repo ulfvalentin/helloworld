@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { classify } from './classify'
-import { type CheckDeps, type ProgressStep, runCheck } from './runCheck'
+import { type CheckDeps, type ProgressStep, runCheck, sourceFields } from './runCheck'
 import type { OcrLine } from './textClean'
 import type { Product } from '../types'
 
@@ -283,5 +283,27 @@ describe('runCheck', () => {
       const draft = await runCheck(d, { files: photo, barcode: '' })
       expect(draft.check.identity).toMatchObject({ name: 'Bresso mit Kräutern aus der Provence', from: { name: 'Verpackung', brand: 'Verpackung' } })
     })
+  })
+})
+
+describe('sourceFields', () => {
+  it('nimmt die Adresse von der Packung, auch wenn eine andere Seite gefunden wurde', () => {
+    expect(sourceFields('https://www.mondamin-sweet-dishes.de', 'https://www.mondamin.de/produkt', null)).toEqual({
+      source_url: 'https://www.mondamin-sweet-dishes.de',
+      contact_domain: 'mondamin-sweet-dishes.de',
+    })
+  })
+  it('behält die genauere gefundene Seite auf derselben Domain', () => {
+    expect(sourceFields('https://www.a.de', 'https://www.a.de/produkt/x', null).source_url).toBe('https://www.a.de/produkt/x')
+  })
+  it('nimmt ohne Adresse auf der Packung die gefundene Seite', () => {
+    expect(sourceFields(null, 'https://www.b.de/x', null)).toEqual({ source_url: 'https://www.b.de/x', contact_domain: 'b.de' })
+    expect(sourceFields(null, null, null)).toEqual({})
+  })
+  it('überschreibt keine von Hand eingetragene Kontakt-Domain', () => {
+    expect(sourceFields('https://www.a.de', null, { source_url: 'https://www.old.de', contact_domain: 'hersteller.de' }).contact_domain).toBe('hersteller.de')
+  })
+  it('korrigiert eine früher automatisch abgeleitete Domain', () => {
+    expect(sourceFields('https://www.a.de', null, { source_url: 'https://www.old.de', contact_domain: 'old.de' }).contact_domain).toBe('a.de')
   })
 })
