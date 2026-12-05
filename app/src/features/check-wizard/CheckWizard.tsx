@@ -80,13 +80,13 @@ export function CheckWizard({
       <div className="page stack" data-page="check" data-step="1">
         <StepHead n={1} title="Barcode scannen" />
         {saved && !found && !barcode && (
-          <button type="button" className="saved-card" onClick={() => onOpenProduct(saved)} role="status">
-            <CheckIcon size={28} className="icon-green" />
-            <span>
-              <strong>{saved.name ?? 'Produkt'}</strong>
-              <small>{[saved.brand, 'geprüft und gespeichert'].filter(Boolean).join(' · ')}</small>
+          <button type="button" className={`saved-card st-${saved.status}`} onClick={() => onOpenProduct(saved)} role="status">
+            <span className="saved-top">
+              <CheckIcon size={20} /> Geprüft und gespeichert
             </span>
-            <StatusBadge status={saved.status} />
+            <strong>{saved.name ?? 'Produkt'}</strong>
+            {saved.brand && <small>{saved.brand}</small>}
+            <StatusBadge status={saved.status} long />
           </button>
         )}
         {!found && !barcode && <JobList jobs={scan.jobs} onOpen={(id) => onOpenJob?.(id)} onRemove={scan.remove} onRetry={scan.retry} />}
