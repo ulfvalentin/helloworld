@@ -10,6 +10,7 @@ import { contactDomain } from '../lib/contact'
 import { formatDate, infoAge } from '../lib/infoAge'
 import { lookupManufacturer } from '../lib/manufacturer'
 import { repository } from '../lib/repository'
+import { sourceFields, stripProduct } from '../lib/runCheck'
 import { addNote, listNotes, markNoteDone, markNotesSeen, type ProductNote } from '../lib/notes'
 import { markReviewed } from '../lib/review'
 import type { ManufacturerConfirmation, Product } from '../types'
@@ -143,7 +144,7 @@ export function ProductDetail({
 
       {isAdmin && <NotesCard productId={product.id} isAdmin onChange={onReviewChange} />}
 
-      {(site || reach.email) && (
+      {(site || reach.email || isAdmin) && (
         <div className="card stack" aria-label="Hersteller">
           <h3>Hersteller</h3>
           {site && (
@@ -152,6 +153,7 @@ export function ProductDetail({
               <span className="link">{product.source_url ? siteLabel(product.source_url) : reach.domain} ↗</span>
             </a>
           )}
+          {isAdmin && <WebsiteEditor product={product} onChange={onChange} />}
           {reach.email && (
             <a className="contact-row" href={`mailto:${reach.email}`}>
               <span className="contact-label">E-Mail</span>
@@ -628,5 +630,62 @@ function ConfirmationForm({ productId, onSaved }: { productId: string; onSaved: 
       <button className="primary">Bestätigung speichern</button>
       {error && <p className="error">{error}</p>}
     </form>
+  )
+}
+
+/** Admins: Website des Herstellers eintragen oder ändern (leer lassen entfernt sie). */
+function WebsiteEditor({ product, onChange }: { product: Product; onChange: (p: Product) => void }) {
+  const [open, setOpen] = useState(false)
+  const [value, setValue] = useState(product.source_url ?? '')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function save() {
+    setError(null)
+    const text = value.trim()
+    const url = text ? (/^https?:\/\//i.test(text) ? text : `https://${text.replace(/^\/+/, '')}`) : null
+    if (url) {
+      try {
+        if (!new URL(url).hostname.includes('.')) throw new Error()
+      } catch {
+        setError('Das ist keine gültige Webadresse. Beispiel: www.hersteller.de')
+        return
+      }
+    }
+    setBusy(true)
+    try {
+      const fields = url ? sourceFields(url, null, product) : { source_url: null as string | null }
+      const saved = await repository.saveProduct({ ...stripProduct(product), ...fields, source_url: url }, product.id)
+      onChange(saved)
+      setOpen(false)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!open)
+    return (
+      <button type="button" className="text-button" onClick={() => setOpen(true)}>
+        {product.source_url ? 'Website ändern' : 'Website eintragen'}
+      </button>
+    )
+  return (
+    <div className="stack sub">
+      <label>
+        Website des Herstellers
+        <input value={value} onChange={(e) => setValue(e.target.value)} inputMode="url" placeholder="www.hersteller.de" autoComplete="off" autoCapitalize="none" />
+      </label>
+      <div className="row">
+        <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
+          Speichern
+        </button>
+        <button type="button" onClick={() => setOpen(false)}>
+          Abbrechen
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
+    </div>
   )
 }
