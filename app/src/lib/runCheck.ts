@@ -270,7 +270,8 @@ export function assembleDraft(c: CheckContext, override: { name?: string | null;
     image_url: existing?.image_url ?? (manufacturer?.exact ? manufacturer.imageUrl : null) ?? external?.imageUrl ?? null,
     // Gefundene Hersteller-/Händlerseite: dort stehen oft mehr Angaben (Allergene, Spuren)
     ...(manufacturer?.found && manufacturer.sourceUrl
-      ? { source_url: manufacturer.sourceUrl, contact_domain: existing?.contact_domain ?? host(manufacturer.sourceUrl) }
+      ? // Die Adresse auf der Packung ist die des Herstellers; die gefundene Seite kann auch ein Händler sein
+        { source_url: manufacturer.sourceUrl, contact_domain: existing?.contact_domain ?? (c.websites[0] ? host(c.websites[0]) : host(manufacturer.sourceUrl)) }
       : !existing?.source_url && c.websites[0]
         ? // ohne Treffer: wenigstens die Adresse von der Packung (Startseite)
           { source_url: c.websites[0], contact_domain: existing?.contact_domain ?? host(c.websites[0]) }
