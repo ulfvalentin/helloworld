@@ -1,6 +1,6 @@
 import { track } from '../lib/track'
 import { useEffect, useState } from 'react'
-import { STATUS_FILTER_LABEL, STATUS_META } from '../lib/classify'
+import { STATUS_FILTER_LABEL, metaFor } from '../lib/classify'
 import { repository } from '../lib/repository'
 import type { GlutenStatus, Product } from '../types'
 import { StatusIcon } from './statusIcons'
@@ -189,7 +189,7 @@ export function ProductList({ onOpen, isAdmin = false }: { onOpen: (p: Product) 
                   <button
                     onClick={() => onOpen(p)}
                     className={`product-row st-${p.status}`}
-                    aria-label={[name, brand, STATUS_META[p.status].label].filter(Boolean).join(', ')}
+                    aria-label={[name, brand, metaFor(p.status, p.confirmations).label].filter(Boolean).join(', ')}
                   >
                     <Thumb url={p.image_url} letter={name.charAt(0)} />
                     <span className="product-row-text">
@@ -200,7 +200,7 @@ export function ProductList({ onOpen, isAdmin = false }: { onOpen: (p: Product) 
                       </strong>
                       {brand && <span className="product-row-brand">{brand}</span>}
                       <span className="product-row-status">
-                        <StatusIcon status={p.status} size={22} /> {STATUS_META[p.status].short}
+                        <StatusIcon status={p.status} size={22} /> {metaFor(p.status, p.confirmations).short}
                       </span>
                     </span>
                     <span className="product-row-chevron" aria-hidden="true">

@@ -19,5 +19,6 @@ export function websiteGlutenFreeClaim(m: ManufacturerResult | null | undefined)
   const statements = m.glutenStatements ?? []
   if (statements.some((s) => HEDGED.test(s))) return null
   const statement = statements.find((s) => POSITIVE.test(s))
-  return statement ? { statement: statement.replace(/\s+/g, ' ').trim(), url: m.sourceUrl } : null
+  // `url`: die Seite, auf der die Aussage steht (oft nicht die Produktseite, sondern „Über uns“ o. Ä.)
+  return statement ? { statement: statement.replace(/\s+/g, ' ').trim(), url: m.statementUrl ?? m.sourceUrl } : null
 }

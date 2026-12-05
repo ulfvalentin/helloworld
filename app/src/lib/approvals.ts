@@ -1,3 +1,4 @@
+import { decideFindings } from './findings'
 import { supabase } from './supabase'
 
 export interface PendingConfirmation {
@@ -31,7 +32,17 @@ export async function approveConfirmation(id: string): Promise<void> {
     .from('manufacturer_confirmations')
     .update({ approved_at: new Date().toISOString(), approved_by: user?.id ?? null })
     .eq('id', id)
-    .select('id')
+    .select('id, product_id')
   if (error) throw new Error(error.message)
   if (!data?.length) throw new Error('Freigabe nicht erlaubt – nur Admins können freigeben.')
+  await decideFindings(data[0].product_id as string, 'bestaetigt').catch(() => undefined)
+}
+
+/** Bestätigung ablehnen (z. B. falsch verstandene Aussage der Website): sie wird gelöscht, die Fundstelle als falsch gemerkt. */
+export async function rejectConfirmation(id: string): Promise<void> {
+  if (!supabase) return
+  const { data: row } = await supabase.from('manufacturer_confirmations').select('product_id').eq('id', id).maybeSingle()
+  const { error } = await supabase.from('manufacturer_confirmations').delete().eq('id', id)
+  if (error) throw new Error(error.message)
+  if (row?.product_id) await decideFindings(row.product_id as string, 'abgelehnt').catch(() => undefined)
 }

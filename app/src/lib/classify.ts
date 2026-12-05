@@ -58,6 +58,8 @@ export interface Classification {
   traces: string[]
   /** Bis wann die jüngste positive Herstellerbestätigung gilt (ISO-Datum) */
   confirmationValidUntil: string | null
+  /** „Vorläufig glutenfrei“: Herstellerangabe wartet auf die Prüfung durch einen Admin */
+  provisional?: boolean
 }
 
 // Glutenhaltige Getreide und Erzeugnisse (EU-LMIV Anhang II Nr. 1), deutsch + englisch.
@@ -192,7 +194,29 @@ function formatDate(d: Date): string {
   return d.toISOString().slice(0, 10)
 }
 
+/** Anzeige „Vorläufig glutenfrei“: Hersteller sagt „glutenfrei“ (Website/Mail), die finale Prüfung durch einen Admin steht noch aus. */
+export const PROVISIONAL_META = {
+  label: 'Vorläufig glutenfrei: finale Prüfung steht aus',
+  short: 'Vorläufig glutenfrei, Prüfung steht aus',
+  sub: 'Der Hersteller sagt „glutenfrei“. Ein Admin prüft das noch. Bis dahin nicht darauf verlassen – bei Zöliakie vorsichtig.',
+}
+
+/** Wartet eine positive Herstellerangabe auf die Freigabe, obwohl sonst nur „Nicht bestätigt“ gälte? */
+export function isProvisional(status: GlutenStatus, confirmations?: { confirms_gluten_free: boolean; approved_at?: string | null }[]): boolean {
+  return status === 'unverified_gluten_free' && (confirmations ?? []).some((c) => c.confirms_gluten_free && c.approved_at === null)
+}
+
+/** Bezeichnungen zum Status; mit wartender Herstellerangabe „Vorläufig glutenfrei“. */
+export function metaFor(status: GlutenStatus, confirmations?: { confirms_gluten_free: boolean; approved_at?: string | null }[]) {
+  return isProvisional(status, confirmations) ? { ...STATUS_META[status], ...PROVISIONAL_META } : STATUS_META[status]
+}
+
 export function classify(input: ClassificationInput): Classification {
+  const r = classifyCore(input)
+  return { ...r, provisional: isProvisional(r.status, input.confirmations) }
+}
+
+function classifyCore(input: ClassificationInput): Omit<Classification, 'provisional'> {
   const now = input.now ?? new Date()
   const ingredients = normalizeText(input.ingredientsText)
   // „Quelle …: Zutaten“-Zeilen enthalten die Zutaten weiterer Quellen. Sie entscheiden nichts, zeigen aber

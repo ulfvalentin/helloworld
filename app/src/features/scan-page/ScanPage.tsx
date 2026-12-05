@@ -10,6 +10,7 @@ import { lookupManufacturer } from '../../lib/manufacturer'
 import { repository } from '../../lib/repository'
 import { uploadProductPhotos } from '../../lib/photos'
 import { COIN_RULES, demoAward } from '../../lib/coins'
+import { recordFinding } from '../../lib/findings'
 import { assembleDraft, sourceFields } from '../../lib/runCheck'
 import type { ProgressStep } from '../../lib/runCheck'
 import type { CheckReport, Draft, IngredientInfo, Product, ProductInput } from '../../types'
@@ -182,6 +183,8 @@ export function ScanPage({
             note: `Hersteller-Website ${claim.url}: „${claim.statement}“`,
           })
           .catch(() => null)
+        // Fundstelle merken: Ein Admin vergleicht sie bei der Freigabe, und die Suche lernt daraus
+        await recordFinding({ product_id: product.id, page_url: claim.url, statement: claim.statement }).catch(() => null)
       }
       await repository.recordScan(product.id, draft.ocrText)
       // Alle Fotos des Scans in der Datenbank aufbewahren (Fehler dabei stoppen das Speichern nicht)
