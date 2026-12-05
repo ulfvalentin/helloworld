@@ -11,6 +11,7 @@ import { repository } from '../../lib/repository'
 import { uploadProductPhotos } from '../../lib/photos'
 import { COIN_RULES, demoAward } from '../../lib/coins'
 import { recordFinding } from '../../lib/findings'
+import { checkProductSite } from '../../lib/siteCheck'
 import { assembleDraft, sourceFields } from '../../lib/runCheck'
 import type { ProgressStep } from '../../lib/runCheck'
 import type { CheckReport, Draft, IngredientInfo, Product, ProductInput } from '../../types'
@@ -163,7 +164,9 @@ export function ScanPage({
       // Eine unsicher gelesene, nicht korrigierte Liste nicht speichern: Sie würde später ohne den Warnhinweis
       // als „Keine glutenhaltigen Zutaten“ erscheinen. Der Rohtext (label_text) bleibt und wird auf Gluten durchsucht.
       const toSave = reliable ? input : { ...input, ingredients_text: null }
-      const product = await repository.saveProduct(toSave, draft.existing?.id)
+      let product = await repository.saveProduct(toSave, draft.existing?.id)
+      if (isAdmin && toSave.source_url && (product.source_url ?? null) !== toSave.source_url)
+        throw new Error('Die Website wurde von der Datenbank nicht gespeichert. Vermutlich fehlt die Migration 20261203000000_product_source_url.sql in Supabase.')
       // Aussage der Hersteller-Seite als Bestätigung ablegen (Admins sofort gültig, bei Nutzern nach Freigabe)
       if (claim && !recentPositive) {
         let domain: string | null = null
@@ -187,6 +190,11 @@ export function ScanPage({
         await recordFinding({ product_id: product.id, page_url: claim.url, statement: claim.statement }).catch(() => null)
       }
       await repository.recordScan(product.id, draft.ocrText)
+      // Neue oder geänderte Website: sofort untersuchen (Zutaten, Foto, Aussage „glutenfrei“); die neue Bewertung folgt direkt
+      if (isAdmin && product.source_url && product.source_url !== (draft.existing?.source_url ?? null)) {
+        const checked = await checkProductSite(product).catch(() => null)
+        if (checked) product = checked.product
+      }
       // Alle Fotos des Scans in der Datenbank aufbewahren (Fehler dabei stoppen das Speichern nicht)
       await uploadProductPhotos(product.id, photos).catch(() => null)
       track('check_saved', { status: result.status, new: !draft.existing, photos: photos.length, source: ingredients.source ?? 'keine' })
