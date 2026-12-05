@@ -152,6 +152,10 @@ describe('extractWebsites', () => {
     expect(extractWebsites(text)).toEqual(['https://www.bamboogarden.de', 'https://www.edeka.de/siegel'])
   })
 
+  it('findet auch Adressen ohne www', () => {
+    expect(extractWebsites('Mehr Rezepte auf mondamin.de oder service@mondamin.de')).toEqual(['https://mondamin.de'])
+  })
+
   it('ignoriert Siegel-Organisationen', () => {
     expect(extractWebsites('Mehr unter www.ra.org und www.gruener-punkt.de')).toEqual([])
   })

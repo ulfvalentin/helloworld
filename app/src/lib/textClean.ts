@@ -198,7 +198,7 @@ const NOT_MANUFACTURER =
 /** Webadressen, die auf der Verpackung stehen („www.bamboogarden.de“). */
 export function extractWebsites(text: string): string[] {
   const out: string[] = []
-  const re = /(?<![@\w./-])(?:https?:\/\/)?(www\.[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,10})(\/[^\s"'<>)]*)?/gi
+  const re = /(?<![@\w./-])(?:https?:\/\/)?((?:www\.[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,10})|(?:[a-z0-9-]{3,}\.(?:de|com|at|ch|eu|net|org|info|nl|fr|it|dk|be|pl)))(?![\w@-])(\/[^\s"'<>)]*)?/gi
   for (const m of text.matchAll(re)) {
     const host = m[1].toLowerCase()
     if (NOT_MANUFACTURER.test(host.replace(/^www\./, ''))) continue
