@@ -52,6 +52,16 @@ export function ScanPage({
   const [ingredients, setIngredients] = useState<IngredientInfo>(draft.ingredients)
   const [check, setCheck] = useState<CheckReport>(draft.check)
   const [context, setContext] = useState(draft.context)
+  /** Hersteller-Seite sagt eindeutig „glutenfrei“: zählt wie eine Herstellerbestätigung (Nutzer: nach Freigabe durch einen Admin) */
+  const [claim, setClaim] = useState(draft.websiteClaim ?? null)
+  const today = new Date().toISOString().slice(0, 10)
+  const recentPositive = (draft.existing?.confirmations ?? []).some(
+    (c) => c.confirms_gluten_free && Date.parse(today) - Date.parse(c.confirmed_at) < 30 * 864e5,
+  )
+  const claimConfirmation =
+    claim && !recentPositive
+      ? [{ confirmed_at: today, confirms_gluten_free: true, approved_at: isAdmin ? new Date().toISOString() : null }]
+      : []
   const [editing, setEditing] = useState(false)
   // Hat der Nutzer die Zutaten selbst eingegeben/korrigiert, gelten sie als geprüft
   const [edited, setEdited] = useState(false)
@@ -68,10 +78,10 @@ export function ScanPage({
         ingredientsText: input.ingredients_text,
         labelText: input.label_text,
         certifiedLabel: input.certified_label,
-        confirmations: draft.existing?.confirmations,
+        confirmations: [...(draft.existing?.confirmations ?? []), ...claimConfirmation],
         ingredientsReliable: reliable,
       }),
-    [input, draft.existing, reliable, rulesVersion],
+    [input, draft.existing, reliable, rulesVersion, claim, isAdmin],
   )
   // Wurden weder Zutaten noch ein verlässlicher Text erkannt, lassen sich weitere Fotos nachreichen
   const needsMorePhotos = Boolean(onAddPhotos) && !context.edit && !(!isAdmin && Boolean(draft.existing)) && (!input.ingredients_text || !reliable)
@@ -129,6 +139,7 @@ export function ScanPage({
       },
     )
     setContext(next.context)
+    setClaim(next.websiteClaim ?? null)
     setCheck(next.check)
     setIngredients(next.ingredients)
     setEdited(false)
@@ -152,6 +163,26 @@ export function ScanPage({
       // als „Keine glutenhaltigen Zutaten“ erscheinen. Der Rohtext (label_text) bleibt und wird auf Gluten durchsucht.
       const toSave = reliable ? input : { ...input, ingredients_text: null }
       const product = await repository.saveProduct(toSave, draft.existing?.id)
+      // Aussage der Hersteller-Seite als Bestätigung ablegen (Admins sofort gültig, bei Nutzern nach Freigabe)
+      if (claim && !recentPositive) {
+        let domain: string | null = null
+        try {
+          domain = new URL(claim.url).hostname.replace(/^www\./, '')
+        } catch {
+          // ohne Domain speichern
+        }
+        await repository
+          .addConfirmation(product.id, {
+            confirmed_at: today,
+            confirms_gluten_free: true,
+            contact_name: null,
+            contact_email: null,
+            contact_domain: domain,
+            contact: 'Hersteller-Website',
+            note: `Hersteller-Website ${claim.url}: „${claim.statement}“`,
+          })
+          .catch(() => null)
+      }
       await repository.recordScan(product.id, draft.ocrText)
       // Alle Fotos des Scans in der Datenbank aufbewahren (Fehler dabei stoppen das Speichern nicht)
       await uploadProductPhotos(product.id, photos).catch(() => null)

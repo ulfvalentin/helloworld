@@ -230,6 +230,20 @@ export function extractGlutenStatements(text: string): string[] {
   return found.filter((s) => !found.some((o) => o !== s && o.toLowerCase().includes(s.toLowerCase()))).slice(0, 3)
 }
 
+/** Aussagen zu Gluten aus Absätzen, die das Produkt nennen (alle Namensteile kommen im Absatz vor). */
+export function productGlutenStatements(text: string, tokens: string[]): string[] {
+  if (tokens.length === 0) return []
+  const lines = text.split('\n')
+  const out: string[] = []
+  lines.forEach((line, i) => {
+    if (!/gluten/i.test(line)) return
+    // Kurze Sätze stehen oft in einer eigenen Zeile („Es ist glutenfrei.“): die drei Zeilen davor gehören zum Zusammenhang
+    const n = normalize(lines.slice(Math.max(0, i - 3), i + 1).join(' '))
+    if (tokens.every((t) => n.includes(t))) out.push(...extractGlutenStatements(line))
+  })
+  return out
+}
+
 export function extractAllergens(text: string): string | null {
   const m = /allergen(?:hinweis|e|information(?:en)?)?[^:\n]{0,30}:\s*([^\n]{3,300})/i.exec(text)
   return m ? m[1].trim() : null
@@ -620,7 +634,7 @@ export async function findProductInfo(q: ProductInfoQuery): Promise<ProductInfoR
     return page
   }
   const best = () => pickBest(pages, q).hit
-  const done = (): ProductInfoResult => {
+  const build = (): ProductInfoResult => {
     const picked = pickBest(pages, q)
     const { hit, ambiguous } = picked
     // Seiten für andere Länder: nur Notlösung, nie „exakt“ (dann hat die Verpackung Vorrang)
@@ -665,6 +679,36 @@ export async function findProductInfo(q: ProductInfoQuery): Promise<ProductInfoR
           ? 'Auf der Hersteller-Website wurde keine passende Zutatenliste gefunden.'
           : 'Zum Suchen fehlen Produktname oder Barcode.',
     }
+  }
+  /**
+   * Die Produktseite nennt „glutenfrei“ oft nicht – dafür aber eine „Über uns“-, FAQ- oder Produktübersicht-Seite der
+   * Marke („Mondamin Feine Speisestärke … Es ist glutenfrei.“). Aussagen zählen nur aus Absätzen, die das Produkt nennen.
+   */
+  const siteStatements = async (r: ProductInfoResult): Promise<string[]> => {
+    if (!r.sourceUrl) return []
+    const root = registrable(new URL(r.sourceUrl).hostname)
+    const sameSite = (u: string) => {
+      try {
+        return registrable(new URL(u).hostname) === root
+      } catch {
+        return false
+      }
+    }
+    const hit = pages.find((pg) => pg.url === r.sourceUrl)
+    const related = (hit?.links ?? [])
+      .filter((l) => sameSite(l.href) && /[uü]ber|about|faq|h[äa]ufig|fragen|produkte|allergen|ern[äa]hrung|unverträglich|glutenfrei/i.test(`${l.label} ${new URL(l.href).pathname}`))
+      .map((l) => l.href.split('#')[0])
+    const home = `${new URL(r.sourceUrl).origin}/`
+    for (const u of [...new Set([home, ...related])].slice(0, 5)) if (sameSite(u)) await visit(u)
+    const out: string[] = []
+    for (const pg of pages.filter((x) => sameSite(x.url))) out.push(...productGlutenStatements(pg.text, tokens))
+    return [...new Set(out)].slice(0, 3)
+  }
+  const done = async (): Promise<ProductInfoResult> => {
+    const r = build()
+    if (r.found && r.exact && r.source === 'hersteller' && r.glutenStatements.length === 0 && tokens.length > 0)
+      return { ...r, glutenStatements: await siteStatements(r).catch(() => []) }
+    return r
   }
   if (!canMatch) return done()
 
@@ -754,7 +798,7 @@ export async function findProductInfo(q: ProductInfoQuery): Promise<ProductInfoR
   if (retailer) {
     const manufacturerHosts = new Set([...sites, ...manufacturerHits].map((u) => registrable(new URL(u).hostname)))
     const fromRetailer = !manufacturerHosts.has(registrable(new URL(retailer.page.url).hostname))
-    const result = done()
+    const result = await done()
     if (fromRetailer)
       return {
         ...result,

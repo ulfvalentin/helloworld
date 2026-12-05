@@ -3,6 +3,7 @@ import {
   brandSlug,
   extractAllergens,
   extractGlutenStatements,
+  productGlutenStatements,
   extractIngredients,
   findProductInfo,
   isIdentified,
@@ -277,5 +278,20 @@ describe('isForeignPage', () => {
     expect(isForeignPage({ url: 'https://wankwai.de/products/ketjap', lang: 'de-DE' })).toBe(false)
     expect(isForeignPage({ url: 'https://brand.com/products/x', lang: 'en' })).toBe(true)
     expect(isForeignPage({ url: 'https://brand.de/produkte/x' })).toBe(false)
+  })
+})
+
+describe('productGlutenStatements', () => {
+  const text = [
+    'Vegan, glutenfrei und allergenarm – ein Geschenk der Götter.',
+    'Mondamin Feine Speisestärke ist ein praktischer Küchenhelfer.',
+    'Es ist vegan.',
+    'Es ist glutenfrei.',
+  ].join('\n')
+  it('nimmt Sätze, wenn davor das Produkt genannt wird', () => {
+    expect(productGlutenStatements(text, ['feine', 'speisestark'])).toEqual(['Es ist glutenfrei.'])
+  })
+  it('ignoriert Aussagen ohne Bezug zum Produkt', () => {
+    expect(productGlutenStatements(text, ['reismehl', 'nudel'])).toEqual([])
   })
 })
