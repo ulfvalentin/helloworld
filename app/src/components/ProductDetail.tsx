@@ -1,6 +1,6 @@
 import { track } from '../lib/track'
 import { addRule, deleteRule, ruleFor, rangeRuleFor, rulesFor, useRulesVersion } from '../lib/rules'
-import { approveConfirmation } from '../lib/approvals'
+import { approveConfirmation, rejectConfirmation } from '../lib/approvals'
 import { hostOf } from '../lib/contact'
 import { useEffect, useMemo, useState } from 'react'
 import { listProductPhotos, type ProductPhoto } from '../lib/photos'
@@ -14,7 +14,7 @@ import { saveProductWebsite } from '../lib/siteCheck'
 import { addNote, listNotes, markNoteDone, markNotesSeen, type ProductNote } from '../lib/notes'
 import { markReviewed } from '../lib/review'
 import type { ManufacturerConfirmation, Product } from '../types'
-import { CheckIcon, XIcon } from './icons'
+import { CheckIcon, ExternalLinkIcon, XIcon } from './icons'
 import { germanDates, Verdict } from './Verdict'
 import { siteLabel } from '../features/scan-page/ProductSummary'
 
@@ -143,6 +143,8 @@ export function ProductDetail({
       )}
 
       {isAdmin && <NotesCard productId={product.id} isAdmin onChange={onReviewChange} />}
+
+      {isAdmin && <WebsiteFindingCard product={product} onChange={onChange} />}
 
       {(site || reach.email || isAdmin) && (
         <div className="card stack" aria-label="Hersteller">
@@ -688,6 +690,54 @@ function WebsiteEditor({ product, onChange }: { product: Product; onChange: (p: 
         </button>
         <button type="button" onClick={() => setOpen(false)}>
           Abbrechen
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
+    </div>
+  )
+}
+
+/**
+ * Admins: Die Website des Herstellers sagt „glutenfrei“ – die Fundstelle steht hier zum Vergleichen.
+ * Erst nach der Freigabe zählt sie als „Glutenfrei laut Hersteller“; bis dahin sehen Nutzer „Vorläufig glutenfrei“.
+ */
+function WebsiteFindingCard({ product, onChange }: { product: Product; onChange: (p: Product) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const pending = product.confirmations.find((c) => c.confirms_gluten_free && c.approved_at === null && c.contact === 'Hersteller-Website')
+  if (!pending) return null
+  const url = /https?:\/\/[^\s„]+/.exec(pending.note ?? '')?.[0].replace(/[:.,]+$/, '') ?? product.source_url
+  const statement = /„([^“]+)“/.exec(pending.note ?? '')?.[1]
+  async function act(kind: 'approve' | 'reject') {
+    setBusy(true)
+    setError(null)
+    try {
+      if (kind === 'approve') await approveConfirmation(pending!.id)
+      else await rejectConfirmation(pending!.id)
+      const fresh = await repository.getById(product.id)
+      if (fresh) onChange(fresh)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="card stack" aria-label="Aussage der Hersteller-Website prüfen">
+      <h3>Aussage der Hersteller-Website prüfen</h3>
+      {statement && <p className="notice-box">„{statement}“</p>}
+      {url && (
+        <a href={url} target="_blank" rel="noreferrer" className="site-link">
+          Fundstelle ansehen: {siteLabel(url)} <ExternalLinkIcon />
+        </a>
+      )}
+      <p className="small">Steht das wirklich für dieses Produkt dort? Erst nach deiner Freigabe gilt es als „Glutenfrei laut Hersteller“. Bis dahin sehen Nutzer „Vorläufig glutenfrei“.</p>
+      <div className="row">
+        <button type="button" className="primary" disabled={busy} onClick={() => void act('approve')}>
+          Stimmt – freigeben
+        </button>
+        <button type="button" disabled={busy} onClick={() => void act('reject')}>
+          Stimmt nicht
         </button>
       </div>
       {error && <p className="error">{error}</p>}

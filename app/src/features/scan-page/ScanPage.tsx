@@ -62,7 +62,7 @@ export function ScanPage({
   )
   const claimConfirmation =
     claim && !recentPositive
-      ? [{ confirmed_at: today, confirms_gluten_free: true, approved_at: isAdmin ? new Date().toISOString() : null }]
+      ? [{ confirmed_at: today, confirms_gluten_free: true, approved_at: null }]
       : []
   const [editing, setEditing] = useState(false)
   // Hat der Nutzer die Zutaten selbst eingegeben/korrigiert, gelten sie als geprüft
@@ -184,6 +184,7 @@ export function ScanPage({
             contact_domain: domain,
             contact: 'Hersteller-Website',
             note: `Hersteller-Website ${claim.url}: „${claim.statement}“`,
+            approved_at: null,
           })
           .catch(() => null)
         // Fundstelle merken: Ein Admin vergleicht sie bei der Freigabe, und die Suche lernt daraus
