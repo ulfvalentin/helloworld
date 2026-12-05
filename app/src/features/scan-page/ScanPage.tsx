@@ -10,7 +10,7 @@ import { lookupManufacturer } from '../../lib/manufacturer'
 import { repository } from '../../lib/repository'
 import { uploadProductPhotos } from '../../lib/photos'
 import { COIN_RULES, demoAward } from '../../lib/coins'
-import { assembleDraft } from '../../lib/runCheck'
+import { assembleDraft, sourceFields } from '../../lib/runCheck'
 import type { ProgressStep } from '../../lib/runCheck'
 import type { CheckReport, Draft, IngredientInfo, Product, ProductInput } from '../../types'
 import { CheckSteps } from './CheckSteps'
@@ -332,6 +332,29 @@ export function ScanPage({
           <label>
             Barcode
             <input inputMode="numeric" value={input.barcode ?? ''} onChange={(e) => set('barcode', e.target.value.replace(/\D/g, '') || null)} />
+          </label>
+          <label>
+            Website des Herstellers
+            <input
+              inputMode="url"
+              autoCapitalize="none"
+              autoComplete="off"
+              placeholder="www.hersteller.de"
+              value={input.source_url ?? ''}
+              onChange={(e) => set('source_url', e.target.value || null)}
+              onBlur={(e) => {
+                const text = e.target.value.trim()
+                if (!text) return set('source_url', null)
+                const url = /^https?:\/\//i.test(text) ? text : `https://${text.replace(/^\/+/, '')}`
+                try {
+                  const f = sourceFields(url, null, { source_url: draft.existing?.source_url, contact_domain: input.contact_domain })
+                  set('source_url', url)
+                  if (f.contact_domain) set('contact_domain', f.contact_domain)
+                } catch {
+                  set('source_url', url)
+                }
+              }}
+            />
           </label>
           <details>
             <summary>Erkannten Text vom Foto anzeigen</summary>
