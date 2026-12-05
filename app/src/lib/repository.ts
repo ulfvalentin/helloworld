@@ -89,7 +89,8 @@ function supabaseRepository(): Repository {
       // Datenbank noch ohne neuere Spalten (20261101000000_product_info_date.sql, 20261202000000_contact_domain.sql):
       // die fehlenden weglassen und erneut speichern
       let legacy: Record<string, unknown> = row
-      const groups = [['contact_domain', 'contact_email', 'source_url'], ['info_updated_at']]
+      // Jede Spalte einzeln: fehlt nur eine Migration, gehen die übrigen Angaben (z. B. die Website) nicht mit verloren
+      const groups = [['contact_domain'], ['contact_email'], ['source_url'], ['reviewed_at'], ['info_updated_at']]
       for (let i = 0; i < groups.length && error; i++) {
         const cols = groups.find((g) => g.some((c) => error!.message.includes(c)))
         if (!cols) break

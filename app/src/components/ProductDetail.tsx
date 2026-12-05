@@ -10,7 +10,7 @@ import { contactDomain } from '../lib/contact'
 import { formatDate, infoAge } from '../lib/infoAge'
 import { lookupManufacturer } from '../lib/manufacturer'
 import { repository } from '../lib/repository'
-import { sourceFields, stripProduct } from '../lib/runCheck'
+import { saveProductWebsite } from '../lib/siteCheck'
 import { addNote, listNotes, markNoteDone, markNotesSeen, type ProductNote } from '../lib/notes'
 import { markReviewed } from '../lib/review'
 import type { ManufacturerConfirmation, Product } from '../types'
@@ -639,9 +639,11 @@ function WebsiteEditor({ product, onChange }: { product: Product; onChange: (p: 
   const [value, setValue] = useState(product.source_url ?? '')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
 
   async function save() {
     setError(null)
+    setNotice(null)
     const text = value.trim()
     const url = text ? (/^https?:\/\//i.test(text) ? text : `https://${text.replace(/^\/+/, '')}`) : null
     if (url) {
@@ -654,9 +656,9 @@ function WebsiteEditor({ product, onChange }: { product: Product; onChange: (p: 
     }
     setBusy(true)
     try {
-      const fields = url ? sourceFields(url, null, product) : { source_url: null as string | null }
-      const saved = await repository.saveProduct({ ...stripProduct(product), ...fields, source_url: url }, product.id)
-      onChange(saved)
+      const done = await saveProductWebsite(product, url)
+      onChange(done.product)
+      setNotice(done.notice || null)
       setOpen(false)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -667,9 +669,12 @@ function WebsiteEditor({ product, onChange }: { product: Product; onChange: (p: 
 
   if (!open)
     return (
-      <button type="button" className="text-button" onClick={() => setOpen(true)}>
-        {product.source_url ? 'Website ändern' : 'Website eintragen'}
-      </button>
+      <>
+        {notice && <p className="notice-box" role="status">{notice}</p>}
+        <button type="button" className="text-button" onClick={() => setOpen(true)}>
+          {product.source_url ? 'Website ändern' : 'Website eintragen'}
+        </button>
+      </>
     )
   return (
     <div className="stack sub">
@@ -679,7 +684,7 @@ function WebsiteEditor({ product, onChange }: { product: Product; onChange: (p: 
       </label>
       <div className="row">
         <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
-          Speichern
+          {busy ? 'Speichere und prüfe …' : 'Speichern'}
         </button>
         <button type="button" onClick={() => setOpen(false)}>
           Abbrechen
