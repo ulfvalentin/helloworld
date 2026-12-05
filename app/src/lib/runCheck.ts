@@ -71,6 +71,22 @@ export function stripProduct(p: Product): ProductInput {
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const host = (url: string) => new URL(url).hostname.replace(/^www\./, '')
 
+/**
+ * Adresse des Herstellers für ein Produkt: die Adresse von der Packung, sonst die gefundene Seite.
+ * Liegt die gefundene Seite auf derselben Domain wie die Packungsadresse, bleibt sie (genauer, z. B. die Produktseite).
+ * Eine von Hand oder per Mail eingetragene Kontakt-Domain wird nicht überschrieben.
+ */
+export function sourceFields(
+  packaging: string | null,
+  found: string | null,
+  existing: { source_url?: string | null; contact_domain?: string | null } | null,
+): { source_url?: string; contact_domain?: string } {
+  const url = packaging ? (found && host(found) === host(packaging) ? found : packaging) : found
+  if (!url) return {}
+  const autoDerived = !existing?.contact_domain || (existing.source_url && existing.contact_domain === host(existing.source_url))
+  return { source_url: url, contact_domain: autoDerived ? host(url) : (existing?.contact_domain ?? host(url)) }
+}
+
 export function listOf(source: SourceId, text: string | null | undefined, extra: Partial<SourceList> = {}): SourceList | null {
   if (!text?.trim()) return null
   const { items, traces } = parseIngredients(text)
@@ -268,14 +284,9 @@ export function assembleDraft(c: CheckContext, override: { name?: string | null;
     certified_label: existing?.certified_label || logoConfirmed,
     certification_note: existing?.certification_note ?? (logoConfirmed ? `Lizenz ${logoLicense} (auf dem Foto erkannt)` : null),
     image_url: existing?.image_url ?? (manufacturer?.exact ? manufacturer.imageUrl : null) ?? external?.imageUrl ?? null,
-    // Gefundene Hersteller-/Händlerseite: dort stehen oft mehr Angaben (Allergene, Spuren)
-    ...(manufacturer?.found && manufacturer.sourceUrl
-      ? // Die Adresse auf der Packung ist die des Herstellers; die gefundene Seite kann auch ein Händler sein
-        { source_url: manufacturer.sourceUrl, contact_domain: existing?.contact_domain ?? (c.websites[0] ? host(c.websites[0]) : host(manufacturer.sourceUrl)) }
-      : !existing?.source_url && c.websites[0]
-        ? // ohne Treffer: wenigstens die Adresse von der Packung (Startseite)
-          { source_url: c.websites[0], contact_domain: existing?.contact_domain ?? host(c.websites[0]) }
-        : {}),
+    // Die Adresse auf der Packung gilt immer als Seite des Herstellers. Nur ohne erkennbare Adresse wird die
+    // gefundene Hersteller-/Händlerseite eingetragen (dort stehen oft mehr Angaben: Allergene, Spuren).
+    ...sourceFields(c.websites[0] ?? null, manufacturer?.found ? (manufacturer.sourceUrl ?? null) : null, existing),
   }
   const reports = [reportDb(c), reportPhoto(c), reportMfr(c), reportOff(c)]
   const ingredients: IngredientInfo = {
