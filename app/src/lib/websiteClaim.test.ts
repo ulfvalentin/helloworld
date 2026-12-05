@@ -28,3 +28,10 @@ describe('websiteGlutenFreeClaim', () => {
     expect(websiteGlutenFreeClaim(null)).toBeNull()
   })
 })
+
+describe('Fundstelle', () => {
+  it('nutzt die Seite, auf der die Aussage steht', () => {
+    const c = websiteGlutenFreeClaim(page({ statementUrl: 'https://www.mondamin-sweet-dishes.de/ueber-mondamin' }))
+    expect(c?.url).toBe('https://www.mondamin-sweet-dishes.de/ueber-mondamin')
+  })
+})

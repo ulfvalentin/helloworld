@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { STATUS_META } from '../lib/classify'
+import { metaFor } from '../lib/classify'
 import { repository } from '../lib/repository'
 import type { Product } from '../types'
 import { DatabaseIcon, MailIcon, ScanLineIcon } from './icons'
@@ -92,7 +92,7 @@ export function Home({
                     <strong>{displayName(p.name)}</strong>
                     {p.brand && <span className="product-row-brand">{displayBrand(p.brand)}</span>}
                     <span className="product-row-status">
-                      <StatusIcon status={p.status} size={22} /> {STATUS_META[p.status].short}
+                      <StatusIcon status={p.status} size={22} /> {metaFor(p.status, p.confirmations).short}
                     </span>
                   </span>
                   <span className="product-row-chevron" aria-hidden="true">

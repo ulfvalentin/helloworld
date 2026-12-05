@@ -5,7 +5,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { contactDomain } from '../../lib/contact'
 import { lookupManufacturer } from '../../lib/manufacturer'
 import { repository } from '../../lib/repository'
-import { approveConfirmation, listPending, type PendingConfirmation } from '../../lib/approvals'
+import { approveConfirmation, listPending, type PendingConfirmation, rejectConfirmation } from '../../lib/approvals'
 import { isValidEan } from '../../lib/ean'
 import { addRule } from '../../lib/rules'
 import { EMPTY_INPUT, stripProduct } from '../../lib/runCheck'
@@ -118,6 +118,11 @@ function PendingApprovals({ onOpen }: { onOpen: (p: Product) => void }) {
                 {c.contact_name || c.contact_email ? ` von ${c.contact_name ?? c.contact_email}` : ''}
               </small>
               {c.note && <small>{c.note}</small>}
+              {c.note && /https?:\/\/\S+/.test(c.note) && (
+                <a className="site-link" href={/https?:\/\/[^\s:„]+(?::\d+)?[^\s„]*/.exec(c.note)![0].replace(/[:.,]+$/, '')} target="_blank" rel="noreferrer">
+                  Fundstelle ansehen und vergleichen
+                </a>
+              )}
             </span>
             <div className="row">
               <button
@@ -136,6 +141,16 @@ function PendingApprovals({ onOpen }: { onOpen: (p: Product) => void }) {
                 onClick={() => void repository.getById(c.product_id).then((p) => p && onOpen(p))}
               >
                 Ansehen
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void rejectConfirmation(c.id)
+                    .then(load)
+                    .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+                }
+              >
+                Ablehnen
               </button>
             </div>
           </li>

@@ -249,3 +249,20 @@ describe('Sortiment-Aussage des Herstellers', () => {
     expect(r.status).not.toBe('verified_gluten_free')
   })
 })
+
+describe('Vorläufig glutenfrei', () => {
+  const base = { ingredientsText: 'Reis, Zucker', now: new Date('2026-12-04T00:00:00Z') }
+  it('wartende Herstellerangabe: Status bleibt „nicht bestätigt“, wird aber als vorläufig markiert', () => {
+    const r = classify({ ...base, confirmations: [{ confirmed_at: '2026-12-03', confirms_gluten_free: true, approved_at: null }] })
+    expect(r.status).toBe('unverified_gluten_free')
+    expect(r.provisional).toBe(true)
+  })
+  it('freigegeben: sicher glutenfrei, nicht vorläufig', () => {
+    const r = classify({ ...base, confirmations: [{ confirmed_at: '2026-12-03', confirms_gluten_free: true, approved_at: '2026-12-03T10:00:00Z' }] })
+    expect(r.status).toBe('verified_gluten_free')
+    expect(r.provisional).toBe(false)
+  })
+  it('ohne Angabe nicht vorläufig', () => {
+    expect(classify(base).provisional).toBe(false)
+  })
+})

@@ -18,6 +18,10 @@ export interface ProductInfoQuery {
   urls: string[]
   /** Sicher gelesene Zutatenwörter vom Foto – Seiten mit passender Zutatenliste sind das Produkt */
   hints?: string[]
+  /** Seiten, auf denen Admins früher eine richtige Glutenfrei-Aussage bestätigt haben (zuerst ansehen) */
+  learned?: string[]
+  /** Seiten, deren Aussage ein Admin abgelehnt hat (Aussagen von dort zählen nicht) */
+  avoid?: string[]
 }
 
 export interface ProductInfoResult {
@@ -27,6 +31,8 @@ export interface ProductInfoResult {
   ingredients: string | null
   /** Sätze der Seite, die Gluten erwähnen („Alle unsere Nudeln sind glutenfrei.“) */
   glutenStatements: string[]
+  /** Seite, auf der die Glutenfrei-Aussage steht (kann von der Produktseite abweichen) */
+  statementUrl?: string | null
   allergens: string | null
   /** Produktfoto der Seite (schema.org-Bild oder og:image), absolute https-Adresse */
   imageUrl: string | null
@@ -684,7 +690,7 @@ export async function findProductInfo(q: ProductInfoQuery): Promise<ProductInfoR
    * Die Produktseite nennt „glutenfrei“ oft nicht – dafür aber eine „Über uns“-, FAQ- oder Produktübersicht-Seite der
    * Marke („Mondamin Feine Speisestärke … Es ist glutenfrei.“). Aussagen zählen nur aus Absätzen, die das Produkt nennen.
    */
-  const siteStatements = async (r: ProductInfoResult): Promise<string[]> => {
+  const siteStatements = async (r: ProductInfoResult): Promise<{ statement: string; url: string }[]> => {
     if (!r.sourceUrl) return []
     const root = registrable(new URL(r.sourceUrl).hostname)
     const sameSite = (u: string) => {
@@ -699,15 +705,21 @@ export async function findProductInfo(q: ProductInfoQuery): Promise<ProductInfoR
       .filter((l) => sameSite(l.href) && /[uü]ber|about|faq|h[äa]ufig|fragen|produkte|allergen|ern[äa]hrung|unverträglich|glutenfrei/i.test(`${l.label} ${new URL(l.href).pathname}`))
       .map((l) => l.href.split('#')[0])
     const home = `${new URL(r.sourceUrl).origin}/`
-    for (const u of [...new Set([home, ...related])].slice(0, 5)) if (sameSite(u)) await visit(u)
-    const out: string[] = []
-    for (const pg of pages.filter((x) => sameSite(x.url))) out.push(...productGlutenStatements(pg.text, tokens))
-    return [...new Set(out)].slice(0, 3)
+    const learned = (q.learned ?? []).filter(sameSite)
+    for (const u of [...new Set([...learned, home, ...related])].slice(0, 6)) if (sameSite(u)) await visit(u)
+    const avoid = new Set((q.avoid ?? []).map((u) => u.split('#')[0]))
+    const out: { statement: string; url: string }[] = []
+    for (const pg of pages.filter((x) => sameSite(x.url) && !avoid.has(x.url.split('#')[0])))
+      for (const statement of productGlutenStatements(pg.text, tokens)) if (!out.some((o) => o.statement === statement)) out.push({ statement, url: pg.url })
+    return out.slice(0, 3)
   }
   const done = async (): Promise<ProductInfoResult> => {
     const r = build()
     if (r.found && r.exact && r.source === 'hersteller' && r.glutenStatements.length === 0 && tokens.length > 0)
-      return { ...r, glutenStatements: await siteStatements(r).catch(() => []) }
+    {
+      const found = await siteStatements(r).catch(() => [])
+      return { ...r, glutenStatements: found.map((f) => f.statement), statementUrl: found[0]?.url ?? null }
+    }
     return r
   }
   if (!canMatch) return done()
@@ -832,6 +844,8 @@ export default {
         .filter((h): h is string => Boolean(h))
         .slice(0, 12),
     }
+    query.learned = params.getAll('learned').map((u) => clean(u, 300)).filter((u): u is string => Boolean(u)).slice(0, 4)
+    query.avoid = params.getAll('avoid').map((u) => clean(u, 300)).filter((u): u is string => Boolean(u)).slice(0, 6)
     const result = await findProductInfo(query)
     return Response.json(result, {
       headers: { 'cache-control': result.found ? 'public, s-maxage=86400' : 'no-store' },
