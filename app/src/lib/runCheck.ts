@@ -223,14 +223,16 @@ export function assembleDraft(c: CheckContext, override: { name?: string | null;
     if (traces.length) notes.push({ level: 'info', text: `Spurenhinweis auf der Verpackung: ${sentence(traces.join('; '))}.` })
   }
   // Glutenfrei-Logo: mit lesbarer Lizenznummer gilt es als erkannt (Haken gesetzt, abwählbar), ohne nur als Hinweis
+  // Mit Lizenznummer: Zertifizierungslogo. Ohne Nummer: das Siegel „glutenfrei“ des Herstellers (durchgestrichene Ähre mit dem Wort
+  // GLUTEN FREI). Beides gilt als Logo auf der Packung (1b); „glutenfrei“ auf einer Packung ist in der EU geregelt (höchstens 20 ppm).
   const logoLicense = reading?.gluten_free_logo ? reading.logo_license.trim() : ''
-  const logoConfirmed = Boolean(reading?.gluten_free_logo && logoLicense)
+  const logoConfirmed = Boolean(reading?.gluten_free_logo)
   if (logoConfirmed)
-    notes.push({ level: 'info', text: `Glutenfrei-Logo auf dem Foto erkannt (Lizenz ${logoLicense}) – bitte kurz mit der Packung vergleichen.` })
-  else if (reading?.gluten_free_logo)
     notes.push({
-      level: 'warn',
-      text: 'Auf dem Foto ist vermutlich das Glutenfrei-Logo, die Lizenznummer war aber nicht lesbar. Bitte auf der Packung prüfen und unten den Haken setzen.',
+      level: 'info',
+      text: logoLicense
+        ? `Glutenfrei-Logo auf dem Foto erkannt (Lizenz ${logoLicense}) – bitte kurz mit der Packung vergleichen.`
+        : 'Glutenfrei-Siegel auf dem Foto erkannt (ohne lesbare Lizenznummer, wohl das Siegel des Herstellers) – bitte kurz mit der Packung vergleichen.',
     })
   if (reading?.gluten_free_claim) notes.push({ level: 'info', text: `Aufdruck auf der Packung: „${reading.gluten_free_claim}“.` })
   if (reading?.unreadable.length)
@@ -283,7 +285,7 @@ export function assembleDraft(c: CheckContext, override: { name?: string | null;
         .filter(Boolean)
         .join('\n') || null,
     certified_label: existing?.certified_label || logoConfirmed,
-    certification_note: existing?.certification_note ?? (logoConfirmed ? `Lizenz ${logoLicense} (auf dem Foto erkannt)` : null),
+    certification_note: existing?.certification_note ?? (logoConfirmed ? (logoLicense ? `Lizenz ${logoLicense} (auf dem Foto erkannt)` : 'Glutenfrei-Siegel auf der Packung, ohne lesbare Lizenznummer (auf dem Foto erkannt)') : null),
     image_url: existing?.image_url ?? (manufacturer?.exact ? manufacturer.imageUrl : null) ?? external?.imageUrl ?? null,
     // Die Adresse auf der Packung gilt immer als Seite des Herstellers. Nur ohne erkennbare Adresse wird die
     // gefundene Hersteller-/Händlerseite eingetragen (dort stehen oft mehr Angaben: Allergene, Spuren).
