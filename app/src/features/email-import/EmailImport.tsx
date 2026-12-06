@@ -6,6 +6,7 @@ import { contactDomain } from '../../lib/contact'
 import { lookupManufacturer } from '../../lib/manufacturer'
 import { repository } from '../../lib/repository'
 import { listPendingRelease } from '../../lib/approvals'
+import { allProductsForRecheck, recheckAfterRules, statusLabel } from '../../lib/statusChanges'
 import { isValidEan } from '../../lib/ean'
 import { addRule } from '../../lib/rules'
 import { EMPTY_INPUT, stripProduct } from '../../lib/runCheck'
@@ -226,6 +227,8 @@ export function EmailImport({
   const [saveRange, setSaveRange] = useState(true)
   /** Hinweis nach dem Speichern von Regeln ohne einzelne Produkte */
   const [rulesNotice, setRulesNotice] = useState<string | null>(null)
+  /** Ergebnis der Neubewertung aller Produkte nach neuen Regeln */
+  const [recheck, setRecheck] = useState<Awaited<ReturnType<typeof recheckAfterRules>> | null>(null)
   /** Regeln des Herstellers für Teile seines Sortiments (bearbeitbar), werden beim Speichern hinterlegt */
   const [scopes, setScopes] = useState<ScopeRow[]>([])
   const [contactName, setContactName] = useState('')
@@ -341,18 +344,16 @@ export function EmailImport({
   // Der Speichern-Knopf erscheint erst, wenn nichts mehr fehlt (bei einem Produkt auch keine offene Aussage)
   const ready = canSave && !(rows.length === 1 && rows[0].unclear) && !(Boolean(analysis) && scopes.length > 0 && (analysis?.products.length ?? 0) === 0)
 
-  /** Die Mail nennt nur Regeln (keine einzelnen Produkte): Admin bestätigt die Regeln, sie werden hinterlegt. */
-  const rulesOnly = Boolean(analysis) && scopes.length > 0 && (analysis?.products.length ?? 0) === 0
-
-  async function saveRulesOnly() {
-    setBusy(true)
-    setError(null)
-    try {
-      const dom = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '') || contactDomain(contactEmail, null)
-      const list = (t: string) => t.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean)
-      const chosenScopes = scopes.filter((x) => x.save)
-      if (!company.trim()) throw new Error('Bitte unter „Angaben ändern“ den Hersteller eintragen.')
-      for (const sc of chosenScopes) {
+  /**
+   * Regeln speichern und danach ALLE Produkte neu bewerten. Geänderte Einstufungen werden für Admins in der Datenbank
+   * gekennzeichnet (bis sie das Produkt ansehen) und hier aufgelistet.
+   */
+  async function persistScopes(list: ScopeRow[], dom: string | null, strict: boolean) {
+    const terms = (t: string) => t.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean)
+    const before = await allProductsForRecheck()
+    let saved = 0
+    for (const sc of list) {
+      try {
         await addRule({
           rule: 'sortiment_glutenfrei',
           manufacturer: company.trim(),
@@ -361,12 +362,31 @@ export function EmailImport({
           source_url: null,
           confirmed_at: date,
           scope: sc.label || null,
-          scope_terms: list(sc.include).length ? list(sc.include) : null,
-          exclude_terms: list(sc.exclude).length ? list(sc.exclude) : null,
+          scope_terms: terms(sc.include).length ? terms(sc.include) : null,
+          exclude_terms: terms(sc.exclude).length ? terms(sc.exclude) : null,
           ingredient_kind: sc.kind === 'alle' ? null : sc.kind,
           verdict: sc.verdict,
         })
+        saved++
+      } catch (e) {
+        if (strict) throw e
       }
+    }
+    if (saved > 0) setRecheck(await recheckAfterRules(before, `Neue Regel von ${company.trim()}`))
+    return saved
+  }
+
+  /** Die Mail nennt nur Regeln (keine einzelnen Produkte): Admin bestätigt die Regeln, sie werden hinterlegt. */
+  const rulesOnly = Boolean(analysis) && scopes.length > 0 && (analysis?.products.length ?? 0) === 0
+
+  async function saveRulesOnly() {
+    setBusy(true)
+    setError(null)
+    try {
+      const dom = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '') || contactDomain(contactEmail, null)
+      const chosenScopes = scopes.filter((x) => x.save)
+      if (!company.trim()) throw new Error('Bitte unter „Angaben ändern“ den Hersteller eintragen.')
+      await persistScopes(chosenScopes, dom, true)
       track('confirmation_saved', { products: 0, rules: chosenScopes.length, source: fromInbox ? 'posteingang' : 'manuell', ki: analysis?.source === 'ki' })
       if (fromInbox) {
         await markInbox(fromInbox.id, 'erledigt').catch(() => undefined)
@@ -427,22 +447,7 @@ export function EmailImport({
       }
       // Aussage über das ganze Sortiment: als Regel hinterlegen, damit sie bei künftigen Scans automatisch gilt
       if (isAdmin && saveRange && company.trim() && chosen.some((r) => r.positive)) {
-        for (const sc of scopes.filter((x) => x.save)) {
-          const list = (t: string) => t.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean)
-          await addRule({
-            rule: 'sortiment_glutenfrei',
-            manufacturer: company.trim(),
-            domain: dom,
-            quote: sc.quote || analysis?.wholeRange || null,
-            source_url: null,
-            confirmed_at: date,
-            scope: sc.label || null,
-            scope_terms: list(sc.include).length ? list(sc.include) : null,
-            exclude_terms: list(sc.exclude).length ? list(sc.exclude) : null,
-            ingredient_kind: sc.kind === 'alle' ? null : sc.kind,
-            verdict: sc.verdict,
-          }).catch(() => undefined)
-        }
+        await persistScopes(scopes.filter((x) => x.save), dom, false)
       }
       track('confirmation_saved', { products: chosen.length, confirmed: chosen.filter((r) => r.positive).length, source: fromInbox ? 'posteingang' : 'manuell', ki: analysis?.source === 'ki' })
       if (fromInbox) {
@@ -529,6 +534,35 @@ export function EmailImport({
         <p className="notice-box" role="status">
           {rulesNotice}
         </p>
+      )}
+      {!analysis && recheck && (
+        <div className="card stack" role="status" data-section="recheck">
+          <h3>Alle Produkte neu geprüft</h3>
+          <p>
+            {recheck.checked} {recheck.checked === 1 ? 'Produkt' : 'Produkte'} geprüft, bei <strong>{recheck.changes.length}</strong> hat sich die Einstufung geändert.
+            {recheck.changes.length > 0 ? ' Sie sind in der Datenbank für Admins gekennzeichnet, bis ihr sie angesehen habt.' : ''}
+          </p>
+          {recheck.changes.length > 0 && (
+            <ul className="inbox-list">
+              {recheck.changes.map(({ product, change }) => (
+                <li key={product.id}>
+                  <button type="button" className="inbox-row" onClick={() => onSaved(product)}>
+                    <span className="inbox-text">
+                      <strong>{[product.name, product.brand].filter(Boolean).join(' · ') || 'Produkt'}</strong>
+                      <small>
+                        {statusLabel(change.old_status, change.old_pending)} → {statusLabel(change.new_status, change.new_pending)}
+                      </small>
+                    </span>
+                    <span aria-hidden="true">›</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button type="button" className="text-button" onClick={() => setRecheck(null)}>
+            Schließen
+          </button>
+        </div>
       )}
 
       {!analysis && isAdmin && <PendingApprovals onOpen={onSaved} />}

@@ -14,6 +14,7 @@ import { repository } from '../lib/repository'
 import { saveProductWebsite } from '../lib/siteCheck'
 import { addNote, listNotes, markNoteDone, markNotesSeen, type ProductNote } from '../lib/notes'
 import { markReviewed } from '../lib/review'
+import { listUnseenChanges, markChangeSeen, type StatusChange, statusLabel } from '../lib/statusChanges'
 import type { ManufacturerConfirmation, Product } from '../types'
 import { CheckIcon, ExternalLinkIcon, XIcon } from './icons'
 import { LinkedText } from './LinkedText'
@@ -90,9 +91,16 @@ export function ProductDetail({
   const [formOpen, setFormOpen] = useState(false)
   useEffect(() => track('product_viewed', { status: result.status }), [product.id])
   // Ein Admin hat das Produkt angesehen: „Neu“ und offene Anmerkungen gelten als gesehen, die Hinweise verschwinden
+  const [change, setChange] = useState<StatusChange | null>(null)
   useEffect(() => {
     if (!isAdmin) return
     void (async () => {
+      // Hat sich die Einstufung durch neue Regeln geändert? Hinweis zeigen, danach als gesehen markieren
+      const found = (await listUnseenChanges().catch(() => new Map<string, StatusChange>())).get(product.id) ?? null
+      if (found) {
+        setChange(found)
+        await markChangeSeen(product.id).catch(() => undefined)
+      }
       if (product.reviewed_at === null) await markReviewed(product.id).catch(() => undefined)
       await markNotesSeen(product.id).catch(() => undefined)
       onReviewChange?.()
@@ -137,6 +145,16 @@ export function ProductDetail({
         <p className="notice-box" role="status">
           {searchNotice ?? notice}
         </p>
+      )}
+
+      {isAdmin && change && (
+        <div className="card stack review-card" role="status">
+          <h3>Einstufung geändert</h3>
+          <p>
+            <strong>{statusLabel(change.old_status, change.old_pending)}</strong> → <strong>{statusLabel(change.new_status, change.new_pending)}</strong>
+          </p>
+          <p className="small">Grund: {change.reason}. Prüfe, ob die neue Einstufung stimmt. Der Hinweis ist danach überall weg.</p>
+        </div>
       )}
 
       {isAdmin && product.reviewed_at === null && (
