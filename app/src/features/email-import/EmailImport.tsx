@@ -160,6 +160,22 @@ interface Row {
   target: string
 }
 
+/** Eine Regel des Herstellers, bearbeitbar vor dem Speichern. */
+interface ScopeRow {
+  label: string
+  kind: 'alle' | 'mono' | 'mischung'
+  include: string
+  exclude: string
+  quote: string
+  save: boolean
+}
+
+function toScopeRows(a: EmailAnalysis): ScopeRow[] {
+  if (a.scopes.length)
+    return a.scopes.map((s) => ({ label: s.label, kind: s.kind, include: s.includeTerms.join(', '), exclude: s.excludeTerms.join(', '), quote: s.quote ?? '', save: true }))
+  return a.wholeRange ? [{ label: 'Ganzes Sortiment', kind: 'alle', include: '', exclude: '', quote: a.wholeRange, save: true }] : []
+}
+
 let rowKey = 0
 const toRow = (p: MailProduct, candidates: Product[] = []): Row => ({
   key: ++rowKey,
@@ -206,8 +222,8 @@ export function EmailImport({
   const [mailNote, setMailNote] = useState('')
   /** Aussage „ganzes Sortiment“ als Regel für alle Produkte des Herstellers hinterlegen */
   const [saveRange, setSaveRange] = useState(true)
-  /** Stichwörter der Produktreihe, kommagetrennt; leer = ganzes Sortiment */
-  const [scopeTerms, setScopeTerms] = useState('')
+  /** Regeln des Herstellers für Teile seines Sortiments (bearbeitbar), werden beim Speichern hinterlegt */
+  const [scopes, setScopes] = useState<ScopeRow[]>([])
   const [contactName, setContactName] = useState('')
   const [contactEmail, setContactEmail] = useState('')
   const [contact, setContact] = useState('')
@@ -262,7 +278,7 @@ export function EmailImport({
     const withCandidates = await Promise.all(products.map(async (p) => toRow(p, await findCandidates(p).catch(() => []))))
     const p = a.parsed
     setAnalysis(a)
-    setScopeTerms(a.scopeTerms.join(", "))
+    setScopes(toScopeRows(a))
     setRows(withCandidates)
     setCompany(a.manufacturer)
     // Von Hand eingetragene Hersteller-Adresse geht vor (eingefügter Text enthält oft keinen Absender)
@@ -365,18 +381,22 @@ export function EmailImport({
         ids.push({ id, confirmations: done.confirmations })
       }
       // Aussage über das ganze Sortiment: als Regel hinterlegen, damit sie bei künftigen Scans automatisch gilt
-      const terms = scopeTerms.split(',').map((t) => t.trim()).filter(Boolean)
-      if (isAdmin && saveRange && analysis?.wholeRange && company.trim() && chosen.some((r) => r.positive)) {
-        await addRule({
-          rule: 'sortiment_glutenfrei',
-          manufacturer: company.trim(),
-          domain: dom,
-          quote: analysis.wholeRange,
-          source_url: null,
-          confirmed_at: date,
-          scope_terms: terms.length ? terms : null,
-          scope: terms.length ? terms.join(', ') : null,
-        }).catch(() => undefined)
+      if (isAdmin && saveRange && company.trim() && chosen.some((r) => r.positive)) {
+        for (const sc of scopes.filter((x) => x.save)) {
+          const list = (t: string) => t.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean)
+          await addRule({
+            rule: 'sortiment_glutenfrei',
+            manufacturer: company.trim(),
+            domain: dom,
+            quote: sc.quote || analysis?.wholeRange || null,
+            source_url: null,
+            confirmed_at: date,
+            scope: sc.label || null,
+            scope_terms: list(sc.include).length ? list(sc.include) : null,
+            exclude_terms: list(sc.exclude).length ? list(sc.exclude) : null,
+            ingredient_kind: sc.kind === 'alle' ? null : sc.kind,
+          }).catch(() => undefined)
+        }
       }
       track('confirmation_saved', { products: chosen.length, confirmed: chosen.filter((r) => r.positive).length, source: fromInbox ? 'posteingang' : 'manuell', ki: analysis?.source === 'ki' })
       if (fromInbox) {
@@ -610,22 +630,43 @@ export function EmailImport({
             )}
             {rows.length === 1 && rows[0].quote && <p className="notice-box">„{rows[0].quote}“</p>}
             {analysis.wholeRange && (
-              <p className="notice-box">
-                <strong>Für {analysis.scopeTerms.length ? `die Produktreihe (${analysis.scopeTerms.join(', ')})` : 'das ganze Sortiment'}:</strong> „{analysis.wholeRange}“
-              </p>
+              <div className="notice-box stack">
+                <strong>{analysis.scopes.length ? 'Regeln des Herstellers für sein Sortiment' : 'Für das ganze Sortiment'}</strong>
+                <span>„{analysis.wholeRange}“</span>
+              </div>
             )}
             {analysis.wholeRange && isAdmin && (
               <label className="check-row">
                 <input type="checkbox" checked={saveRange} onChange={(e) => setSaveRange(e.target.checked)} />
-                <span>Für {scopeTerms.trim() ? 'die Produktreihe' : 'alle Produkte'} von {company || 'diesem Hersteller'} merken (gilt 6 Monate, bei jedem späteren Scan geprüft)</span>
+                <span>Als Regeln für {company || 'diesen Hersteller'} merken (gelten 6 Monate und werden bei jedem späteren Scan geprüft)</span>
               </label>
             )}
-            {analysis.wholeRange && isAdmin && saveRange && (
-              <label>
-                Gilt nur für Produkte mit diesen Wörtern im Namen (leer = ganzes Sortiment)
-                <input value={scopeTerms} onChange={(e) => setScopeTerms(e.target.value)} placeholder="z. B. Bio, Gewürzmischung" autoComplete="off" />
-              </label>
-            )}
+            {analysis.wholeRange && isAdmin && saveRange && scopes.map((sc, idx) => (
+              <div key={idx} className="card stack sub" aria-label={`Regel ${sc.label}`}>
+                <label className="check-row">
+                  <input type="checkbox" checked={sc.save} onChange={(e) => setScopes((l) => l.map((x, k) => (k === idx ? { ...x, save: e.target.checked } : x)))} />
+                  <strong>{sc.label || 'Regel'}</strong>
+                </label>
+                {sc.quote && <small>„{sc.quote}“</small>}
+                <label>
+                  Gilt für
+                  <select value={sc.kind} onChange={(e) => setScopes((l) => l.map((x, k) => (k === idx ? { ...x, kind: e.target.value as ScopeRow['kind'] } : x)))}>
+                    <option value="alle">alle Produkte der Gruppe</option>
+                    <option value="mono">nur Produkte mit einer Zutat (Mono)</option>
+                    <option value="mischung">nur Mischungen (mehrere Zutaten)</option>
+                  </select>
+                </label>
+                <label>
+                  Wörter im Produktnamen (leer = nicht eingeschränkt)
+                  <input value={sc.include} onChange={(e) => setScopes((l) => l.map((x, k) => (k === idx ? { ...x, include: e.target.value } : x)))} autoComplete="off" placeholder="z. B. Bio, Gewürz" />
+                </label>
+                <label>
+                  Ausnahmen (diese Produkte gelten nicht, durch Komma getrennt)
+                  <textarea rows={2} value={sc.exclude} onChange={(e) => setScopes((l) => l.map((x, k) => (k === idx ? { ...x, exclude: e.target.value } : x)))} />
+                </label>
+                <small>Immer: Nur ohne glutenhaltige Zutat. Gilt 6 Monate ab dem Datum der Mail.</small>
+              </div>
+            ))}
             {rows.length === 1 && !rows[0].name.trim() && rows[0].target === 'new' && (
               <label>
                 Welches Produkt? (z. B. Bio Haferflocken)

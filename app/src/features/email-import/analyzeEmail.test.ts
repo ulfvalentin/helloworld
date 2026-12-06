@@ -89,3 +89,25 @@ describe('Kontakt', () => {
     expect(b.wholeRange).toBeNull()
   })
 })
+
+describe('Regeln des Herstellers (Gruppen und Ausnahmen)', () => {
+  it('liest Gruppen mit Ausnahmen aus der KI-Antwort', () => {
+    const a = mergeAnalysis(parseEmail(MAIL), {
+      ...AI,
+      applies_to_all: true,
+      scope_quote: 'Monogewürze sind glutenfrei, außer Röstzwiebeln.',
+      scopes: [
+        { label: 'Monogewürze', kind: 'mono', include_terms: [], exclude_terms: ['Röstzwiebeln'], quote: 'Monogewürze sind glutenfrei, außer Röstzwiebeln.' },
+        { label: 'Gewürzmischungen', kind: 'mischung', include_terms: [], exclude_terms: [], quote: 'Mischungen ohne glutenhaltige Zutaten sind glutenfrei.' },
+      ],
+    })
+    expect(a.scopes.map((s) => [s.label, s.kind, s.excludeTerms])).toEqual([
+      ['Monogewürze', 'mono', ['Röstzwiebeln']],
+      ['Gewürzmischungen', 'mischung', []],
+    ])
+  })
+  it('ohne Aussage über das Sortiment keine Regeln', () => {
+    expect(mergeAnalysis(parseEmail(MAIL), { ...AI, applies_to_all: false, scopes: [{ label: 'x', kind: 'alle', include_terms: [], exclude_terms: [], quote: '' }] }).scopes).toEqual([])
+  })
+})
+

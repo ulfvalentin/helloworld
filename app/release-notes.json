@@ -5,7 +5,8 @@
       "Neue Einstufung in vier Stufen: Sicher glutenfrei (grün), Glutenfrei – bitte erneuern (orange), Nicht sicher bewertbar (blaugrau), Gluten (rot).",
       "Nach 6 Monaten steht bei einem Produkt „Glutenfrei – bitte erneuern“: dann bitte noch einmal scannen oder fotografieren.",
       "Neue Produkte, die ein Admin noch prüft, zeigen „Neues Produkt, Überprüfung ausstehend“.",
-      "Gilt die Aussage eines Herstellers nur für eine Produktreihe, wird das bei jedem Scan geprüft."
+      "Gilt die Aussage eines Herstellers nur für eine Produktreihe, wird das bei jedem Scan geprüft.",
+      "Hersteller-Aussagen aus Mails werden in Regeln umgewandelt: Gruppen (z. B. Monogewürze, Mischungen) mit Ausnahmen, bei jedem Scan geprüft."
     ]
   },
   {

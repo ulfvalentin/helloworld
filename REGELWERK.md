@@ -85,10 +85,28 @@ Bestätigt am 6.12.2026 („Übergreifend ja“, mit den Ergänzungen unten).
 - **1c** zählt jeden Spurenhinweis ohne Gluten (z. B. „Kann Spuren von Milch enthalten“). Das Risiko, dass das Gluten in
   derselben Fabrik nicht ausschließt, ist bekannt; die Freigabe durch einen Admin bleibt deshalb Pflicht.
 
+## Hersteller-Regeln aus Mails (Gruppen und Ausnahmen)
+
+Herstelleraussagen sind sehr verschieden („alle Produkte“, „nur Monogewürze außer …“, „Mischungen, wenn keine glutenhaltige
+Zutat enthalten ist“). Die KI wandelt sie beim Lesen der Mail in **Regeln** um, eine je Produktgruppe. Der Admin prüft und
+ändert sie vor dem Speichern. Jede Regel hat:
+
+- **Gruppe/Bezeichnung** (z. B. „Monogewürze“) und das **wörtliche Zitat**,
+- **Art:** `alle`, `mono` (nur Produkte mit **einer** Zutat) oder `mischung` (mehrere Zutaten),
+- **Wörter im Produktnamen**, an denen die Gruppe erkennbar ist (leer = nicht eingeschränkt),
+- **Ausnahmen:** Produkte, für die der Hersteller Glutenfreiheit **nicht** zusichert,
+- **Datum** der Mail (6 Monate gültig) und der Hersteller (Domain oder Marke).
+
+Bei **jedem Scan** wird geprüft: Passt Hersteller und Produktgruppe, und steht das Produkt nicht auf der Ausnahmeliste?
+Dann gilt **1a**, sofern keine glutenhaltige Zutat enthalten ist (sonst Stufe 4). Steht das Produkt auf der Ausnahmeliste,
+gilt **4b** („Hersteller nennt dieses Produkt als Ausnahme“); eine eigene Bestätigung oder ein Logo für genau dieses
+Produkt geht vor. Ohne Zutatenliste kann bei `mono`/`mischung` keine Regel greifen.
+
 ## Teil C: Technische Umsetzung
 
 - Einstufungen (`GlutenStatus`): `verified_gluten_free` (1), `renew_gluten_free` (2), `unknown` (3), `contains_gluten` (4).
   Die alten Werte `unverified_gluten_free` und `may_contain_gluten` gibt es nicht mehr.
 - Datenbank: Migration `supabase/migrations/20261213000000_regelwerk_stufen.sql` (neuer Enum-Wert, Spalten
   `released_at`/`released_by` mit Trigger, Spalten `scope`/`scope_terms` an `manufacturer_rules`).
-- Weiter nötig: `20261210000000` bis `20261212000000` (Coins, Sortiment-Regeln, Fundstellen).
+- Regeln mit Ausnahmen und Mono/Mischung: `20261215000000_regeln_ausnahmen.sql`.
+- Weiter nötig: `20261210000000` bis `20261212000000` und `20261214000000` (Coins, Sortiment-Regeln, Fundstellen, alle Mails).

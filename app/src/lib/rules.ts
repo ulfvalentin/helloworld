@@ -16,6 +16,10 @@ export interface ManufacturerRule {
   scope: string | null
   /** Stichwörter im Produktnamen, die zur Produktreihe gehören; leer = ganzes Sortiment */
   scope_terms: string[] | null
+  /** Ausnahmen: Produkte (Namensteile), für die die Aussage ausdrücklich nicht gilt */
+  exclude_terms: string[] | null
+  /** `mono`: nur Produkte mit einer Zutat · `mischung`: nur Mischungen · leer: beides */
+  ingredient_kind: 'mono' | 'mischung' | null
 }
 
 /** Gleiche Liste wie in app_admins (Migration 20261206000000) */
@@ -28,13 +32,20 @@ const listeners = new Set<() => void>()
 /** Regeln laden (beim Start und nach Änderungen). Fehlt die Tabelle noch, bleibt die Liste leer. */
 export async function loadRules(): Promise<ManufacturerRule[]> {
   if (!supabase) return cache
-  const { data, error } = await supabase.from('manufacturer_rules').select('id, manufacturer, domain, rule, quote, source_url, confirmed_at, scope, scope_terms')
+  const { data, error } = await supabase.from('manufacturer_rules').select('id, manufacturer, domain, rule, quote, source_url, confirmed_at, scope, scope_terms, exclude_terms, ingredient_kind')
   if (!error) {
     cache = (data ?? []) as ManufacturerRule[]
     version++
     listeners.forEach((l) => l())
   }
   return cache
+}
+
+/** Regeln direkt setzen (für Tests). */
+export function setRules(list: ManufacturerRule[]): void {
+  cache = list
+  version++
+  listeners.forEach((l) => l())
 }
 
 export function onRulesChange(l: () => void): () => void {
@@ -51,51 +62,89 @@ const norm = (s: string | null | undefined) =>
     .replace(/[^a-z0-9äöüß]+/g, ' ')
     .trim()
 
-type RuleTarget = { name?: string | null; brand?: string | null; contact_domain?: string | null; source_url?: string | null }
+type RuleTarget = { name?: string | null; ingredients_text?: string | null; brand?: string | null; contact_domain?: string | null; source_url?: string | null }
 
-function matches(r: ManufacturerRule, p: RuleTarget): boolean {
+/** Anzahl der Zutaten einer Zutatenliste („Zutaten: Pfeffer“ → 1, „Salz, Pfeffer (schwarz, gemahlen)“ → 2). */
+export function ingredientCount(text: string | null | undefined): number {
+  const t = (text ?? '').replace(/^\s*zutaten\s*:?/i, '')
+  let depth = 0
+  let current = ''
+  const parts: string[] = []
+  for (const ch of t) {
+    if (ch === '(' || ch === '[') depth++
+    if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1)
+    if ((ch === ',' || ch === ';') && depth === 0) {
+      parts.push(current)
+      current = ''
+    } else current += ch
+  }
+  parts.push(current)
+  return parts.map((x) => x.replace(/[.\s]+$/, '').trim()).filter(Boolean).length
+}
+
+function makerMatches(r: ManufacturerRule, p: RuleTarget): boolean {
   const domain = p.contact_domain ?? hostOf(p.source_url)
   const brand = norm(p.brand)
-  const maker = Boolean(
+  return Boolean(
     (r.domain && domain && (domain === r.domain || domain.endsWith(`.${r.domain}`))) || (brand && norm(r.manufacturer) && brand.startsWith(norm(r.manufacturer))),
   )
-  if (!maker) return false
-  // Gilt die Aussage nur für eine Produktreihe, muss der Produktname (bei jedem Scan neu geprüft) dazu passen
+}
+
+const hay = (p: RuleTarget) => norm(`${p.name ?? ''} ${p.brand ?? ''}`)
+const hits = (terms: string[] | null | undefined, text: string) => (terms ?? []).map(norm).filter(Boolean).find((t) => text.includes(t)) ?? null
+
+/** Passt das Produkt zur Gruppe der Regel (Namens-Stichwörter, Mono/Mischung)? Wird bei jedem Scan neu geprüft. */
+function scopeMatches(r: ManufacturerRule, p: RuleTarget): boolean {
   const terms = (r.scope_terms ?? []).map(norm).filter(Boolean)
-  if (terms.length === 0) return true
-  const hay = norm(`${p.name ?? ''} ${p.brand ?? ''}`)
-  return terms.some((t) => hay.includes(t))
+  if (terms.length && !terms.some((t) => hay(p).includes(t))) return false
+  if (r.ingredient_kind) {
+    const n = ingredientCount(p.ingredients_text)
+    if (n === 0) return false // ohne Zutatenliste lässt sich nicht sagen, ob Mono oder Mischung
+    if (r.ingredient_kind === 'mono' ? n !== 1 : n < 2) return false
+  }
+  return true
 }
 
 /** Regel „Spuren werden immer ausgewiesen“ für ein Produkt: gleiche Domain oder Marke/Hersteller beginnt mit dem Regel-Namen. */
 export function ruleFor(p: RuleTarget): ManufacturerRule | null {
-  return cache.find((r) => r.rule === 'spuren_ausgewiesen' && matches(r, p)) ?? null
+  return cache.find((r) => r.rule === 'spuren_ausgewiesen' && makerMatches(r, p)) ?? null
 }
 
-/** Aussage des Herstellers für sein ganzes Sortiment („alle Produkte glutenfrei“), neueste zuerst. */
+const rangeRules = (p: RuleTarget) => cache.filter((r) => r.rule === 'sortiment_glutenfrei' && r.confirmed_at && makerMatches(r, p))
+
+/** Ausnahme laut Hersteller: Das Produkt steht auf der Ausnahmeliste einer Sortiment-Regel. */
+export function rangeExclusionFor(p: RuleTarget): { manufacturer: string; term: string; quote: string | null } | null {
+  for (const r of rangeRules(p)) {
+    const term = hits(r.exclude_terms, hay(p))
+    if (term) return { manufacturer: r.manufacturer, term, quote: r.quote }
+  }
+  return null
+}
+
+/** Aussage des Herstellers für sein Sortiment oder eine Produktgruppe, die auf dieses Produkt passt (neueste zuerst). */
 export function rangeRuleFor(p: RuleTarget): ManufacturerRule | null {
-  return (
-    cache
-      .filter((r) => r.rule === 'sortiment_glutenfrei' && r.confirmed_at && matches(r, p))
-      .sort((a, b) => (b.confirmed_at ?? '').localeCompare(a.confirmed_at ?? ''))[0] ?? null
-  )
+  if (rangeExclusionFor(p)) return null
+  return rangeRules(p).sort((a, b) => (b.confirmed_at ?? '').localeCompare(a.confirmed_at ?? '')).find((r) => scopeMatches(r, p)) ?? null
 }
 
-/** Beide Regeln als Eingabe für die Einstufung. */
+/** Beide Regeln (und eine Ausnahme) als Eingabe für die Einstufung. */
 export function rulesFor(p: RuleTarget) {
   const range = rangeRuleFor(p)
   return {
     manufacturerRule: ruleFor(p),
     manufacturerRange: range ? { manufacturer: range.manufacturer, quote: range.quote, confirmed_at: range.confirmed_at!, scope: range.scope } : null,
+    manufacturerExclusion: rangeExclusionFor(p),
   }
 }
 
 export async function addRule(
-  rule: Omit<ManufacturerRule, 'id' | 'rule' | 'confirmed_at' | 'scope' | 'scope_terms'> & {
+  rule: Omit<ManufacturerRule, 'id' | 'rule' | 'confirmed_at' | 'scope' | 'scope_terms' | 'exclude_terms' | 'ingredient_kind'> & {
     rule?: ManufacturerRule['rule']
     confirmed_at?: string | null
     scope?: string | null
     scope_terms?: string[] | null
+    exclude_terms?: string[] | null
+    ingredient_kind?: 'mono' | 'mischung' | null
   },
 ): Promise<void> {
   if (!supabase) throw new Error('Ohne Datenbank nicht möglich')

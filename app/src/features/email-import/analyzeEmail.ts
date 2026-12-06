@@ -13,6 +13,15 @@ export interface MailProduct {
   quote: string | null
 }
 
+/** Eine Regel des Herstellers für einen Teil seines Sortiments, wie sie aus der Mail gelesen wurde. */
+export interface MailScope {
+  label: string
+  kind: 'alle' | 'mono' | 'mischung'
+  includeTerms: string[]
+  excludeTerms: string[]
+  quote: string | null
+}
+
 /** Was aus der Mail erkannt wurde: gemeinsame Angaben und ein oder mehrere Produkte. */
 export interface EmailAnalysis {
   parsed: ParsedEmail
@@ -26,8 +35,8 @@ export interface EmailAnalysis {
   domain: string | null
   /** Aussage über das ganze Sortiment, falls die Mail eine macht (wörtlich) */
   wholeRange: string | null
-  /** Stichwörter, wenn die Aussage nur für eine Produktreihe gilt (leer: ganzes Sortiment) */
-  scopeTerms: string[]
+  /** Regeln des Herstellers für Teile des Sortiments (leer: nur die Aussage `wholeRange` für alles) */
+  scopes: MailScope[]
   /** YYYY-MM-DD oder null */
   date: string | null
   products: MailProduct[]
@@ -48,7 +57,7 @@ export interface AiReading {
   date: string
   applies_to_all?: boolean
   scope_quote?: string
-  scope_terms?: string[]
+  scopes?: { label: string; kind: 'alle' | 'mono' | 'mischung'; include_terms: string[]; exclude_terms: string[]; quote: string }[]
   products: { name: string; brand: string; barcode: string; article_number?: string; verdict: Verdict; quote: string }[]
 }
 
@@ -89,7 +98,15 @@ export function mergeAnalysis(parsed: ParsedEmail, ai: AiReading | null, aiError
     contactName: clean(ai?.contact_name) || clean(parsed.contactName ?? parsed.fromName),
     contactEmail,
     domain: contactDomain(contactEmail, website) ?? contactDomain(parsed.fromEmail, null),
-    scopeTerms: ai?.applies_to_all ? (ai.scope_terms ?? []).map(clean).filter(Boolean) : [],
+    scopes: ai?.applies_to_all
+      ? (ai.scopes ?? []).map((s) => ({
+          label: clean(s.label) || 'Sortiment',
+          kind: s.kind === 'mono' || s.kind === 'mischung' ? s.kind : ('alle' as const),
+          includeTerms: (s.include_terms ?? []).map(clean).filter(Boolean),
+          excludeTerms: (s.exclude_terms ?? []).map(clean).filter(Boolean),
+          quote: clean(s.quote) || null,
+        }))
+      : [],
     wholeRange: ai?.applies_to_all ? clean(ai.scope_quote) || 'Die Aussage gilt für das gesamte Sortiment.' : null,
     contactExtra: [role, phone && `Tel. ${phone}`, website].filter(Boolean).join(' · '),
     website: website || null,
