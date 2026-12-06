@@ -85,6 +85,15 @@ Bestätigt am 6.12.2026 („Übergreifend ja“, mit den Ergänzungen unten).
 - **1c** zählt jeden Spurenhinweis ohne Gluten (z. B. „Kann Spuren von Milch enthalten“). Das Risiko, dass das Gluten in
   derselben Fabrik nicht ausschließt, ist bekannt; die Freigabe durch einen Admin bleibt deshalb Pflicht.
 
+## Einstufung von Hand festlegen und Absagen von Websites
+
+- **Admins** können ein Produkt nachträglich **als glutenfrei** (zählt wie 1a, 6 Monate, nur ohne glutenhaltige Zutat) oder **als nicht
+  glutenfrei** (Stufe 4 „Gluten“) festlegen, immer mit **Grund und Quelle** (Karte „Einstufung festlegen“ auf der Produktseite).
+  Die Festlegung kann entfernt werden.
+- **Absagen auf der Hersteller-Website** (z. B. FAQ: „… kann kein Gluten garantiert werden“) findet die Suche selbst: Sie durchsucht
+  alle Websites von der Packung samt FAQ-Seiten, auch wenn die Aussage nur die Marke nennt. Eine Absage zählt wie eine Absage des
+  Herstellers (Stufe 4) und geht einer Aussage „glutenfrei“ vor.
+
 ## Hersteller-Regeln aus Mails (Gruppen und Ausnahmen)
 
 Herstelleraussagen sind sehr verschieden („alle Produkte“, „nur Monogewürze außer …“, „Mischungen, wenn keine glutenhaltige
@@ -114,5 +123,5 @@ E-Mail-Seite die Liste der geänderten Produkte.
   Die alten Werte `unverified_gluten_free` und `may_contain_gluten` gibt es nicht mehr.
 - Datenbank: Migration `supabase/migrations/20261213000000_regelwerk_stufen.sql` (neuer Enum-Wert, Spalten
   `released_at`/`released_by` mit Trigger, Spalten `scope`/`scope_terms` an `manufacturer_rules`).
-- Regeln mit Ausnahmen und Mono/Mischung: `20261215000000_regeln_ausnahmen.sql`; Aussage glutenfrei/nicht glutenfrei: `20261216000000_regel_aussage.sql`; Kennzeichnung geänderter Einstufungen: `20261217000000_status_changes.sql`; Mail und Zusammenfassung am Hinweis: `20261218000000_status_changes_mail.sql`.
+- Regeln mit Ausnahmen und Mono/Mischung: `20261215000000_regeln_ausnahmen.sql`; Aussage glutenfrei/nicht glutenfrei: `20261216000000_regel_aussage.sql`; Kennzeichnung geänderter Einstufungen: `20261217000000_status_changes.sql`; Mail und Zusammenfassung am Hinweis: `20261218000000_status_changes_mail.sql`; Absagen von Websites: `20261219000000_website_absage.sql`.
 - Weiter nötig: `20261210000000` bis `20261212000000` und `20261214000000` (Coins, Sortiment-Regeln, Fundstellen, alle Mails).

@@ -187,6 +187,8 @@ export function ProductDetail({
 
       {isAdmin && <ReleaseCard product={product} onChange={onChange} />}
 
+      {isAdmin && <DeclareCard product={product} onChange={onChange} />}
+
       {isAdmin && <WebsiteFindingCard product={product} onChange={onChange} />}
 
       {(site || reach.email || isAdmin) && (
@@ -894,7 +896,7 @@ function SourcesCard({ product, isAdmin }: { product: Product; isAdmin: boolean 
   const range = rangeRuleFor(product)
   const spur = ruleFor(product)
   const site = product.source_url ?? (product.contact_domain ? `https://${product.contact_domain}` : null)
-  const positives = product.confirmations.filter((c) => c.confirms_gluten_free)
+  const positives = product.confirmations
   const items: React.ReactNode[] = []
   if (site)
     items.push(
@@ -906,7 +908,20 @@ function SourcesCard({ product, isAdmin }: { product: Product; isAdmin: boolean 
     const who = [c.contact_name, c.contact_email ?? c.contact_domain].filter(Boolean).join(', ')
     items.push(
       <li key={c.id}>
-        <strong>{c.contact === 'Hersteller-Website' ? 'Aussage der Hersteller-Website' : 'Bestätigung des Herstellers per E-Mail'}</strong> vom {germanDates(c.confirmed_at)}
+        <strong>
+          {c.contact === 'Admin-Einstufung'
+            ? c.confirms_gluten_free
+              ? 'Von einem Admin als glutenfrei festgelegt'
+              : 'Von einem Admin als NICHT glutenfrei festgelegt'
+            : c.contact === 'Hersteller-Website'
+              ? c.confirms_gluten_free
+                ? 'Aussage der Hersteller-Website: glutenfrei'
+                : 'Aussage der Hersteller-Website: Glutenfreiheit nicht garantiert'
+              : c.confirms_gluten_free
+                ? 'Bestätigung des Herstellers per E-Mail'
+                : 'Absage des Herstellers'}
+        </strong>{' '}
+        vom {germanDates(c.confirmed_at)}
         {who ? ` (${who})` : ''}
         {c.note ? (
           <>
@@ -958,5 +973,124 @@ function SourcesCard({ product, isAdmin }: { product: Product; isAdmin: boolean 
         </p>
       )}
     </section>
+  )
+}
+
+/**
+ * Admins: ein Produkt nachträglich als glutenfrei oder als NICHT glutenfrei festlegen – immer mit Grund und Quelle.
+ * Die Festlegung zählt wie eine Herstellerbestätigung (glutenfrei, 6 Monate) bzw. wie eine Absage (nicht glutenfrei).
+ */
+function DeclareCard({ product, onChange }: { product: Product; onChange: (p: Product) => void }) {
+  const [mode, setMode] = useState<'yes' | 'no' | null>(null)
+  const [reason, setReason] = useState('')
+  const [source, setSource] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const mine = product.confirmations.filter((c) => c.contact === 'Admin-Einstufung')
+  async function save() {
+    if (!mode) return
+    if (reason.trim().length < 3 || source.trim().length < 3) {
+      setError('Bitte Grund und Quelle angeben.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const src = source.trim()
+      let domain: string | null = null
+      try {
+        domain = new URL(/^https?:\/\//i.test(src) ? src : `https://${src}`).hostname.replace(/^www\./, '')
+        if (!domain.includes('.')) domain = null
+      } catch {
+        domain = null
+      }
+      const saved = await repository.addConfirmation(product.id, {
+        confirmed_at: new Date().toISOString().slice(0, 10),
+        confirms_gluten_free: mode === 'yes',
+        contact_name: null,
+        contact_email: null,
+        contact_domain: domain,
+        contact: 'Admin-Einstufung',
+        note: `Grund: ${reason.trim()} · Quelle: ${/^[\w-]+\.[\w.-]+/.test(src) && !/\s/.test(src) && !/^https?:/i.test(src) ? `https://${src}` : src}`,
+      })
+      onChange(saved)
+      setMode(null)
+      setReason('')
+      setSource('')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="card stack" aria-label="Einstufung festlegen">
+      <h3>Einstufung festlegen (Admin)</h3>
+      {mine.length > 0 && (
+        <ul>
+          {mine.map((c) => (
+            <li key={c.id}>
+              <strong>{c.confirms_gluten_free ? 'Als glutenfrei festgelegt' : 'Als NICHT glutenfrei festgelegt'}</strong> am {germanDates(c.confirmed_at)}
+              {c.note ? (
+                <>
+                  : <LinkedText text={c.note} />
+                </>
+              ) : null}{' '}
+              <button
+                type="button"
+                className="text-button"
+                onClick={async () => {
+                  setError(null)
+                  try {
+                    await rejectConfirmation(c.id)
+                    const fresh = await repository.getById(product.id)
+                    if (fresh) onChange(fresh)
+                  } catch (e) {
+                    setError(e instanceof Error ? e.message : String(e))
+                  }
+                }}
+              >
+                Entfernen
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!mode ? (
+        <div className="row">
+          <button type="button" onClick={() => setMode('yes')}>
+            Als glutenfrei festlegen
+          </button>
+          <button type="button" onClick={() => setMode('no')}>
+            Als NICHT glutenfrei festlegen
+          </button>
+        </div>
+      ) : (
+        <>
+          <p className="notice-box">
+            {mode === 'yes'
+              ? 'Das Produkt gilt dann als „Sicher glutenfrei“ (6 Monate), solange keine glutenhaltige Zutat in der Zutatenliste steht.'
+              : 'Das Produkt gilt dann als „Gluten“ (nicht glutenfrei), bis die Festlegung entfernt wird.'}
+          </p>
+          <label>
+            Grund
+            <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={mode === 'yes' ? 'z. B. Hersteller bestätigt am Telefon, alle Zutaten ohne Gluten' : 'z. B. Hersteller schließt Gluten-Spuren nicht aus'} />
+          </label>
+          <label>
+            Quelle (Link oder Beschreibung)
+            <input value={source} onChange={(e) => setSource(e.target.value)} placeholder="z. B. www.hersteller.de/faq oder Mail vom 5.12." autoComplete="off" />
+          </label>
+          <div className="row">
+            <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
+              {busy ? 'Speichere …' : mode === 'yes' ? 'Als glutenfrei festlegen' : 'Als NICHT glutenfrei festlegen'}
+            </button>
+            <button type="button" disabled={busy} onClick={() => setMode(null)}>
+              Abbrechen
+            </button>
+          </div>
+        </>
+      )}
+      {error && <p className="error">{error}</p>}
+    </div>
   )
 }

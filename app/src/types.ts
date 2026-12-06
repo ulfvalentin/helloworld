@@ -150,5 +150,5 @@ export interface Draft {
   /** Gesammelte Rohdaten der Prüfung: Daraus lässt sich der Abgleich neu berechnen (z. B. nach „Hersteller-Website prüfen“) */
   context: CheckContext
   /** Die Hersteller-Seite sagt eindeutig, dass dieses Produkt glutenfrei ist (zählt wie eine Herstellerbestätigung) */
-  websiteClaim?: { statement: string; url: string } | null
+  websiteClaim?: { statement: string; url: string; /** Verneinung („Gluten kann nicht garantiert werden“) */ denied?: boolean } | null
 }

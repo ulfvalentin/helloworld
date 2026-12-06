@@ -317,3 +317,15 @@ describe('findProductInfo – alle Websites von der Packung', () => {
     expect(called).toContain('https://www.beispiel.de/produkt/erdnuss-schoko')
   })
 })
+
+describe('brandDenials', () => {
+  it('findet die Verneinung zur Marke in der FAQ', async () => {
+    const { brandDenials } = await import('./product-info')
+    const text = ['Sind M&M\'S glutenfrei?', 'Leider kann bei unseren Produkten kein Gluten garantiert werden.', 'Unser Kundenservice hilft gern.'].join('\n')
+    expect(brandDenials(text, 'mms')).toEqual(['Leider kann bei unseren Produkten kein Gluten garantiert werden.'])
+  })
+  it('ignoriert Aussagen ohne Bezug zur Marke', async () => {
+    const { brandDenials } = await import('./product-info')
+    expect(brandDenials('Andere Marke: kein Gluten garantiert.', 'mms')).toEqual([])
+  })
+})

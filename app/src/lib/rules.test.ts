@@ -135,3 +135,17 @@ describe('Regel „nicht glutenfrei“ (Beispiel Fuchs: rot = Spuren möglich)',
     expect(st('Pfeffer', 'Pfeffer').status).toBe('verified_gluten_free')
   })
 })
+
+describe('Admin legt Einstufung fest (Grund und Quelle)', () => {
+  const adm = (yes: boolean) => ({ confirmed_at: '2026-12-06', confirms_gluten_free: yes, contact: 'Admin-Einstufung', note: 'Grund: Hersteller bestätigt am Telefon · Quelle: Telefonat 5.12.' })
+  it('glutenfrei: Stufe 1 mit Hinweis auf Grund und Quelle', () => {
+    const r = classify({ ingredientsText: 'Mais', confirmations: [adm(true)], now })
+    expect(r.status).toBe('verified_gluten_free')
+    expect(r.reasons.join(' ')).toMatch(/Ein Admin hat das Produkt am 2026-12-06 als glutenfrei festgelegt.*Quelle: Telefonat/)
+  })
+  it('nicht glutenfrei: Stufe 4 mit Grund und Quelle', () => {
+    const r = classify({ ingredientsText: 'Mais', confirmations: [adm(false)], now })
+    expect(r.status).toBe('contains_gluten')
+    expect(r.reasons.join(' ')).toMatch(/als NICHT glutenfrei festgelegt.*Grund: Hersteller bestätigt/)
+  })
+})

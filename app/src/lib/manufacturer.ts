@@ -7,6 +7,8 @@ export interface ManufacturerResult {
   glutenStatements: string[]
   /** Seite, auf der die Glutenfrei-Aussage steht */
   statementUrl?: string | null
+  /** alle gefundenen Aussagen mit der Seite, auf der sie stehen */
+  statementSources?: { statement: string; url: string }[]
   allergens: string | null
   /** Produktfoto von der Hersteller-Seite (https) */
   imageUrl?: string | null

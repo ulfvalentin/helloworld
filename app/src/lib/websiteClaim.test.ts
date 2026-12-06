@@ -35,3 +35,16 @@ describe('Fundstelle', () => {
     expect(c?.url).toBe('https://www.mondamin-sweet-dishes.de/ueber-mondamin')
   })
 })
+
+describe('Absage auf der Hersteller-Website (FAQ)', () => {
+  it('„kann kein Gluten garantiert werden“ ist eine Absage', async () => {
+    const { websiteGlutenDenial, websiteFinding } = await import('./websiteClaim')
+    const m = page({ statementSources: [{ statement: 'Leider kann bei unseren Produkten kein Gluten garantiert werden.', url: 'https://www.mms.com/de-de/faq' }] })
+    expect(websiteGlutenDenial(m)?.url).toBe('https://www.mms.com/de-de/faq')
+    expect(websiteFinding(m)?.denied).toBe(true)
+  })
+  it('„enthält kein Gluten“ ist keine Absage', async () => {
+    const { websiteGlutenDenial } = await import('./websiteClaim')
+    expect(websiteGlutenDenial(page({ statementSources: [{ statement: 'Das Produkt enthält kein Gluten und keine Spuren davon.', url: 'https://x.de/' }] }))).toBeNull()
+  })
+})

@@ -23,7 +23,7 @@ import { compareLists } from './ingredientsCompare'
 import { reconcile } from './reconcile'
 import { SOURCE_NAME } from './sources'
 import { tagNames } from './tagLabels'
-import { websiteGlutenFreeClaim } from './websiteClaim'
+import { websiteFinding } from './websiteClaim'
 import { extractCompany, extractIngredientBlock, extractWebsites, parseIngredients, tidyRawText } from './textClean'
 
 export interface CheckDeps {
@@ -308,7 +308,7 @@ export function assembleDraft(c: CheckContext, override: { name?: string | null;
     ingredients,
     websites: c.websites,
     hints: c.hints,
-    websiteClaim: websiteGlutenFreeClaim(manufacturer),
+    websiteClaim: websiteFinding(manufacturer),
     context: c,
     check: {
       identity,

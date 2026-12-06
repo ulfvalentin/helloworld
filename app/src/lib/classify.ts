@@ -291,7 +291,12 @@ export function classify(input: ClassificationInput): Classification {
 
   // Stufe 4b: Hersteller hat Glutenfreiheit abgelehnt
   if (manufacturerDenied) {
-    add(`Hersteller hat am ${latestAny.confirmed_at} Glutenfreiheit NICHT bestätigt.`)
+    const url = /https?:\/\/[^\s„“"]+/.exec(latestAny.note ?? '')?.[0].replace(/[.,;:)]+$/, '')
+    if (latestAny.contact === 'Admin-Einstufung')
+      add(`Ein Admin hat das Produkt am ${latestAny.confirmed_at} als NICHT glutenfrei festgelegt.${latestAny.note ? ` ${latestAny.note}` : ''}`)
+    else if (latestAny.contact === 'Hersteller-Website')
+      add(`Hersteller-Website sagt seit ${latestAny.confirmed_at}: Glutenfreiheit wird nicht garantiert.${url ? ` Quelle: ${url}` : ''}${latestAny.note ? ` ${latestAny.note.replace(/https?:\/\/\S+/, '').trim()}` : ''}`)
+    else add(`Hersteller hat am ${latestAny.confirmed_at} Glutenfreiheit NICHT bestätigt.${latestAny.note ? ` ${latestAny.note}` : ''}`)
     return done('contains_gluten')
   }
 
@@ -319,7 +324,9 @@ export function classify(input: ClassificationInput): Classification {
         : isSite
           ? 'Quelle: Hersteller-Website (die Adresse der Fundstelle ist nicht gespeichert).'
           : `Quelle: Antwort des Herstellers per E-Mail${who ? ` (${who})` : ''}${latest.note ? ` – ${latest.note}` : ''}.`
-      add(`${isSite ? 'Hersteller-Website' : 'Hersteller'} sagt seit ${latest.confirmed_at}: glutenfrei (gültig bis ${formatDate(confV.until)}). ${source}`)
+      if (latest.contact === 'Admin-Einstufung')
+        add(`Ein Admin hat das Produkt am ${latest.confirmed_at} als glutenfrei festgelegt (gültig bis ${formatDate(confV.until)}).${latest.note ? ` ${latest.note}` : ''}`)
+      else add(`${isSite ? 'Hersteller-Website' : 'Hersteller'} sagt seit ${latest.confirmed_at}: glutenfrei (gültig bis ${formatDate(confV.until)}). ${source}`)
     }
     if (!confV?.valid && rangeV?.valid && range)
       add(
