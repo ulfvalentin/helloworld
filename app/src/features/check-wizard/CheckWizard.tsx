@@ -184,6 +184,8 @@ function FoundProduct({ product, onNext, onOpen, onRecheck, isAdmin }: { product
         labelText: product.label_text,
         certifiedLabel: product.certified_label,
         confirmations: product.confirmations,
+        releasedAt: product.released_at,
+        checkedAt: (product.info_updated_at ?? product.released_at ?? product.updated_at)?.slice(0, 10) ?? null,
       }),
     [product],
   )
@@ -571,6 +573,7 @@ function JobRow({ job: j, onOpen, onRemove, onRetry }: { job: CheckJob; onOpen: 
             certifiedLabel: j.draft.input.certified_label,
             confirmations: j.draft.existing?.confirmations,
             ingredientsReliable: j.draft.ingredients.trusted,
+            releasedAt: j.draft.existing ? j.draft.existing.released_at : undefined,
           }).status
         : null,
     [j.draft],

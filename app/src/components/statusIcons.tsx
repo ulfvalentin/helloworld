@@ -4,8 +4,8 @@ const SHIELD = 'M12 1.5 L21 5 V12 C21 18 17 21.5 12 23 C7 21.5 3 18 3 12 V5 Z'
 
 /**
  * Symbol je Einstufung (Schild-Familie, Füllgrad = Sicherheit):
- * volles Schild ✓ glutenfrei lt. Hersteller · halbes Schild keine Gluten-Zutat (nicht bestätigt) ·
- * leeres Schild ! Spuren · volles Schild ✕ enthält Gluten · Kreis ? unbekannt (keine Stufe, fehlendes Wissen).
+ * volles Schild ✓ sicher glutenfrei (grün) · leeres Schild mit Pfeil ↻ bitte erneuern (orange) ·
+ * Kreis ? nicht sicher bewertbar (blaugrau) · volles Schild ✕ Gluten (rot).
  * Farben kommen aus den CSS-Variablen der Klasse `st-<status>` (hell/dunkel). Status nie nur über Farbe:
  * Füllung und Innenzeichen unterscheiden sich immer.
  */
@@ -33,16 +33,12 @@ export function StatusIcon({ status, size = 20 }: { status: GlutenStatus; size?:
       {(status === 'verified_gluten_free' || status === 'contains_gluten') && (
         <rect x="0" y="0" width="24" height="24.5" fill="var(--s-line)" clipPath={`url(#${id})`} />
       )}
-      {status === 'unverified_gluten_free' && <rect x="0" y="12.25" width="24" height="12.3" fill="var(--s-line)" clipPath={`url(#${id})`} />}
       {status === 'verified_gluten_free' && (
         <path d="M7.5 12.5 l3 3 l6 -6.5" stroke="var(--s-mark)" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
       )}
       {status === 'contains_gluten' && <path d="M8.5 8.5 l7 7 M15.5 8.5 l-7 7" stroke="var(--s-mark)" strokeWidth="2.6" strokeLinecap="round" />}
-      {status === 'may_contain_gluten' && (
-        <>
-          <path d="M12 7.5 v6.5" stroke="var(--s-line)" strokeWidth="2.6" strokeLinecap="round" />
-          <circle cx="12" cy="17.3" r="1.5" fill="var(--s-line)" />
-        </>
+      {status === 'renew_gluten_free' && (
+        <path d="M15.6 10.2 A4.2 4.2 0 1 0 16.2 14 M16.2 7.6 v3 h-3" stroke="var(--s-line)" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
       )}
     </svg>
   )

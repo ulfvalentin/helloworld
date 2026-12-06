@@ -13,7 +13,7 @@ interface Ev {
 
 const DAY = 864e5
 const RANGES = [7, 30, 90] as const
-const STATUSES: GlutenStatus[] = ['verified_gluten_free', 'unverified_gluten_free', 'may_contain_gluten', 'contains_gluten', 'unknown']
+const STATUSES: GlutenStatus[] = ['verified_gluten_free', 'renew_gluten_free', 'unknown', 'contains_gluten']
 
 /** Ereignisse seit `since` (seitenweise, höchstens 20 000). `null`: Tabelle fehlt oder kein Zugriff. */
 async function loadEvents(since: Date): Promise<Ev[] | null> {

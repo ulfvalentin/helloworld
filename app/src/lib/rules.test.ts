@@ -4,18 +4,44 @@ import { classify } from './classify'
 const now = new Date('2026-12-01T00:00:00Z')
 const conf = (approved_at: string | null | undefined, confirms = true) => ({ confirmed_at: '2026-11-20', confirms_gluten_free: confirms, approved_at })
 
-describe('Freigabe von Herstellerbestätigungen', () => {
-  it('eine wartende Bestätigung zählt noch nicht', () => {
-    const r = classify({ ingredientsText: 'Reis, Salz', confirmations: [conf(null)], now })
-    expect(r.status).toBe('unverified_gluten_free')
-    expect(r.reasons.join(' ')).toMatch(/wartet noch auf Freigabe/)
-  })
-  it('freigegeben (oder alte Datenbank ohne Feld) zählt', () => {
-    expect(classify({ ingredientsText: 'Reis', confirmations: [conf('2026-11-21')], now }).status).toBe('verified_gluten_free')
+describe('Herstellerbestätigung (1a) braucht keine Admin-Freigabe', () => {
+  it('zählt sofort', () => {
+    expect(classify({ ingredientsText: 'Reis', confirmations: [conf(null)], now }).status).toBe('verified_gluten_free')
     expect(classify({ ingredientsText: 'Reis', confirmations: [conf(undefined)], now }).status).toBe('verified_gluten_free')
   })
-  it('eine Absage gilt sofort, auch ohne Freigabe', () => {
-    expect(classify({ ingredientsText: 'Reis', confirmations: [conf(null, false)], now }).status).toBe('may_contain_gluten')
+  it('eine Absage gilt sofort (Stufe Gluten)', () => {
+    expect(classify({ ingredientsText: 'Reis', confirmations: [conf(null, false)], now }).status).toBe('contains_gluten')
+  })
+  it('gilt nur ohne glutenhaltige Zutat; „glutenfreie Weizenstärke“ zählt nicht als Gluten-Zutat', () => {
+    expect(classify({ ingredientsText: 'Weizenmehl', confirmations: [conf(null)], now }).status).toBe('contains_gluten')
+    expect(classify({ ingredientsText: 'Reis, glutenfreie Weizenstärke', confirmations: [conf(null)], now }).status).toBe('verified_gluten_free')
+  })
+  it('nach 6 Monaten: bitte erneuern', () => {
+    expect(classify({ ingredientsText: 'Reis', confirmations: [{ ...conf(null), confirmed_at: '2026-01-01' }], now }).status).toBe('renew_gluten_free')
+  })
+})
+
+describe('Freigabe nur bei 1c und 1d', () => {
+  const rule = { manufacturer: 'Beispiel', quote: 'Spuren kennzeichnen wir immer.' }
+  it('1c: Spuren anderer Lebensmittel, nicht Gluten – ohne Freigabe nicht sicher, mit Freigabe sicher glutenfrei', () => {
+    const base = { ingredientsText: 'Reis. Kann Spuren von Milch enthalten.', now }
+    const pending = classify({ ...base, releasedAt: null })
+    expect(pending.status).toBe('unknown')
+    expect(pending.pendingRelease).toBe(true)
+    expect(pending.reasons.join(' ')).toMatch(/Neues Produkt, Überprüfung ausstehend/)
+    expect(classify({ ...base, releasedAt: '2026-11-21T10:00:00Z', checkedAt: '2026-11-21' }).status).toBe('verified_gluten_free')
+  })
+  it('1d: Regel ohne Spurenhinweis – ebenfalls erst nach Freigabe', () => {
+    expect(classify({ ingredientsText: 'Reis, Salz', manufacturerRule: rule, releasedAt: null, now }).pendingRelease).toBe(true)
+    expect(classify({ ingredientsText: 'Reis, Salz', manufacturerRule: rule, releasedAt: '2026-11-21T10:00:00Z', now }).status).toBe('verified_gluten_free')
+  })
+  it('freigegeben, aber über 6 Monate her: bitte erneuern', () => {
+    expect(classify({ ingredientsText: 'Reis. Kann Spuren von Milch enthalten.', releasedAt: '2026-01-02T10:00:00Z', checkedAt: '2026-01-02', now }).status).toBe('renew_gluten_free')
+  })
+  it('saubere Liste ohne Bestätigung: nicht sicher bewertbar (Stufe 3), ohne Freigabe-Hinweis', () => {
+    const r = classify({ ingredientsText: 'Reis, Salz', releasedAt: null, now })
+    expect(r.status).toBe('unknown')
+    expect(r.pendingRelease).toBe(false)
   })
 })
 
@@ -27,7 +53,7 @@ describe('Hersteller-Regel „Spuren werden immer ausgewiesen“', () => {
     expect(r.reasons.join(' ')).toMatch(/weist Spuren laut eigener Aussage immer aus/)
   })
   it('mit Spurenhinweis bleibt es bei Spuren, mit Gluten bei Gluten', () => {
-    expect(classify({ ingredientsText: 'Reis. Kann Spuren von Weizen enthalten.', manufacturerRule: rule, now }).status).toBe('may_contain_gluten')
+    expect(classify({ ingredientsText: 'Reis. Kann Spuren von Weizen enthalten.', manufacturerRule: rule, now }).status).toBe('contains_gluten')
     expect(classify({ ingredientsText: 'Weizenmehl', manufacturerRule: rule, now }).status).toBe('contains_gluten')
   })
   it('unsicher gelesene Zutaten bleiben unbekannt', () => {

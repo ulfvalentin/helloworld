@@ -1,8 +1,7 @@
 # Regelwerk: Einstufung, Prüfabfolge, Freigabe
 
-Stand: 6.12.2026. **Teil A** ist das Soll-Regelwerk, so wie es Ulf Valentin vorgegeben hat. Teil B zeigt, wo die App
-heute (Commit `e072136`) davon abweicht. Teil C sind offene Fragen, die vor der Umsetzung geklärt werden müssen.
-Dieses Dokument ist die Grundlage für spätere Änderungen an `app/src/lib/classify.ts`.
+Stand: 6.12.2026, **umgesetzt** in `app/src/lib/classify.ts`. Teil A ist das Regelwerk, so wie es Ulf Valentin vorgegeben hat.
+Teil B hält die Entscheidungen fest, die bei der Umsetzung getroffen wurden. Änderungen am Regelwerk zuerst hier eintragen.
 
 ---
 
@@ -59,38 +58,37 @@ Dann muss erneut ein **Scan / Foto** erfolgen.
 
 ---
 
-## Teil B: Abweichungen der heutigen App vom Soll
+## Teil B: Entscheidungen bei der Umsetzung
 
-| Thema | Soll | Heute |
-|---|---|---|
-| Anzahl Stufen | 4 Stufen (mit Unterfällen) | 5 Einstufungen (`verified_gluten_free`, `unverified_gluten_free`, `may_contain_gluten`, `contains_gluten`, `unknown`) |
-| Gluten-Zutat bei Stufe 1 | Stufe 1 gilt nicht, wenn eine von Natur aus glutenhaltige Zutat enthalten ist | Eine gültige Bestätigung oder ein Logo gelten **auch bei Gluten-Zutaten** (mit Hinweis, z. B. „glutenfreie Weizenstärke“) |
-| 1a Herstellerbestätigung | zählt ohne Admin-Freigabe | zählt erst nach Admin-Freigabe (Absagen sofort) |
-| 1b Logo | zählt ohne Admin-Freigabe, 6 Monate gültig | zählt (nur Admins setzen den Haken), **ohne Ablauf** |
-| 1c Spuren anderer Lebensmittel, nicht Gluten | Stufe 1, mit Admin-Freigabe | Ergebnis „Nicht bestätigt“, nur ein Hinweis auf den Spurenhinweis |
-| 1d Regel „Spuren immer ausgewiesen“ | Stufe 1, mit Admin-Freigabe, 6 Monate | Stufe 1 ohne Freigabe pro Produkt, **ohne Ablauf** |
-| Ablauf nach 6 Monaten | Stufe 2 „Glutenfrei – bitte erneuern“ (orange) | fällt auf „Nicht bestätigt“ (blaugrau), Hinweis „Bestätigung abgelaufen“ |
-| Stufe 3 | Quelle widerspricht / Liste unsicher / keine Liste | wie Soll (heute `unknown`, Farbe neutral) |
-| Keine Gluten-Zutat, keine Bestätigung, kein Spurenhinweis | **nicht geregelt** (siehe Teil C, Frage 1) | „Nicht bestätigt: keine Gluten-Zutaten gefunden“ |
-| Stufe 4a | Gluten | „Enthält Gluten“ (rot) |
-| Stufe 4b Spuren mit Gluten / Absage | Stufe 4 (rot) | „Spuren von Gluten möglich“ (orange), eigene Stufe |
-| „Vorläufig glutenfrei“ | entfällt, Hinweis „Neues Produkt, Überprüfung ausstehend“ | vorhanden (wartende Herstellerangabe aus Mail oder Website) |
-| Aussage „glutenfrei“ auf der Hersteller-Website | **nicht geregelt** (siehe Teil C, Frage 2) | wartende Bestätigung, Admin gibt auf der Produktseite frei |
-| Sortiment-Aussage („alle Produkte glutenfrei“) | **nicht geregelt** (siehe Teil C, Frage 3) | zählt wie eine Herstellerbestätigung, 6 Monate |
+Bestätigt am 6.12.2026 („Übergreifend ja“, mit den Ergänzungen unten).
 
-## Teil C: Offene Fragen (vor der Umsetzung klären)
+- **Prüfreihenfolge in der App** (die erste zutreffende Regel gilt): 4a (Gluten-Zutat) → 3a (Quelle widerspricht) →
+  4b (Absage des Herstellers) → 1a/1b gültig → 4b (Spurenhinweis mit Gluten) → Stufe 2 (abgelaufen) → 3b (Liste unsicher) →
+  3c (keine Liste) → 1c/1d → Stufe 3 (saubere Liste, aber nichts bestätigt).
+- **Saubere Zutatenliste ohne Logo, Bestätigung, Spurenhinweis oder Regel** gehört in **Stufe 3** („Nicht sicher bewertbar“,
+  Hinweis: Hersteller hat nicht bestätigt).
+- **Aussage „glutenfrei“ auf der Hersteller-Website** zählt als **1a** (keine Freigabe). Sie zählt nur von der genauen
+  Produktseite des Herstellers, bei einer Einschränkung („Spuren“, „kann“, „nicht“ …) zählt sie nicht. Admins können die
+  Fundstelle auf der Produktseite mit „Stimmt“ / „Stimmt nicht“ bewerten. Das ist keine Freigabe, sondern Lernen für spätere
+  Suchen („Stimmt nicht“ nimmt die Bestätigung zurück).
+- **Aussage für das Sortiment** zählt als **1a**. Gilt sie nur für **einen Teil des Sortiments**, wird die Produktreihe als
+  Regel hinterlegt (Stichwörter im Produktnamen) und bei **jedem Scan neu geprüft**: Die Regel gilt nur, wenn Hersteller
+  (Domain oder Marke) und Produktname passen. Die Regel gilt 6 Monate ab dem Datum der Mail.
+- **Gluten-Zutat**: Zutaten, die als glutenfrei gekennzeichnet sind („glutenfreie Weizenstärke“), zählen **nicht** als
+  Gluten-Zutat. Alle anderen glutenhaltigen Zutaten führen zu Stufe 4, auch bei Bestätigung oder Logo.
+- **Stufe 4** heißt „Gluten“ (rot), die Unterzeile nennt den Grund. „Spuren von Gluten möglich“ als eigene Stufe entfällt.
+- **Freigabe nur bei 1c und 1d**: Bis zur Freigabe zeigt das Produkt Stufe 3 mit dem Hinweis **„Neues Produkt,
+  Überprüfung ausstehend“**. Produkte von Admins gelten beim Anlegen sofort als freigegeben. Bei Produkten von Nutzern gibt
+  ein Admin auf der Produktseite oder unter „Zur Freigabe“ (E-Mail-Seite) frei.
+- **6 Monate** laufen bei 1a ab dem Datum der Bestätigung, bei 1b, 1c und 1d ab dem Tag der letzten Prüfung des Produkts.
+  Danach: **Stufe 2**.
+- **1c** zählt jeden Spurenhinweis ohne Gluten (z. B. „Kann Spuren von Milch enthalten“). Das Risiko, dass das Gluten in
+  derselben Fabrik nicht ausschließt, ist bekannt; die Freigabe durch einen Admin bleibt deshalb Pflicht.
 
-1. **Lücke:** Ein Produkt hat eine saubere Zutatenliste, aber weder Logo, noch Bestätigung, noch Spurenhinweis, noch Regel.
-   In welche Stufe kommt es? Vorschlag: **Stufe 3 „Nicht sicher bewertbar“** mit Hinweis „Hersteller hat nicht bestätigt“.
-2. **Aussage auf der Hersteller-Website** („Es ist glutenfrei.“): Zählt sie als **1a** (dann ohne Freigabe),
-   oder entfällt sie als eigener Weg?
-3. **Sortiment-Aussage** („alle unsere Produkte sind glutenfrei“, z. B. aus einer Mail): Gilt sie als **1a**?
-4. **Was sehen Nutzer vor der Freigabe bei 1c und 1d?** Vorschlag: bis zur Freigabe **Stufe 3** plus Hinweis
-   „Neues Produkt, Überprüfung ausstehend“, nach der Freigabe Stufe 1.
-5. **Wer gibt 1c und 1d frei?** Vorschlag: Admins auf der Produktseite („Stimmt – freigeben“ / „Stimmt nicht“).
-   Gilt ein Produkt, das ein Admin selbst scannt und speichert, sofort als freigegeben?
-6. **Ab wann zählen die 6 Monate bei 1b, 1c und 1d?** Vorschlag: ab Datum der letzten Prüfung bzw. Freigabe.
-7. **Name der Stufe 4:** Ein gemeinsamer Name für 4a und 4b (z. B. „Gluten“), mit Unterzeile, die den Grund nennt.
-8. **Zu 1c (Risiko, bewusst nur zur Kenntnis):** Ein Hinweis wie „Kann Spuren von Milch enthalten“ schließt
-   Gluten in derselben Fabrik nicht aus. Vorschlag: nur Aussagen zählen, die ausdrücklich Allergene nennen, und
-   die Freigabe durch einen Admin bleibt Pflicht (so vorgegeben).
+## Teil C: Technische Umsetzung
+
+- Einstufungen (`GlutenStatus`): `verified_gluten_free` (1), `renew_gluten_free` (2), `unknown` (3), `contains_gluten` (4).
+  Die alten Werte `unverified_gluten_free` und `may_contain_gluten` gibt es nicht mehr.
+- Datenbank: Migration `supabase/migrations/20261213000000_regelwerk_stufen.sql` (neuer Enum-Wert, Spalten
+  `released_at`/`released_by` mit Trigger, Spalten `scope`/`scope_terms` an `manufacturer_rules`).
+- Weiter nötig: `20261210000000` bis `20261212000000` (Coins, Sortiment-Regeln, Fundstellen).

@@ -342,10 +342,9 @@ button.job-open { border-radius: 0; text-align: left; }
 
 /* Einstufung: Farben je Status (Chips, Banner, Symbol) */
 .st-verified_gluten_free { --s-line: var(--st-ok-line); --s-mark: var(--st-ok-mark); --s-text: var(--st-ok-text); --s-tint: var(--st-ok-tint); }
-.st-unverified_gluten_free { --s-line: var(--st-info-line); --s-text: var(--st-info-text); --s-tint: var(--st-info-tint); }
-.st-may_contain_gluten { --s-line: var(--st-warn-line); --s-text: var(--st-warn-text); --s-tint: var(--st-warn-tint); }
+.st-renew_gluten_free { --s-line: var(--st-warn-line); --s-text: var(--st-warn-text); --s-tint: var(--st-warn-tint); }
 .st-contains_gluten { --s-line: var(--st-bad-line); --s-mark: var(--st-bad-mark); --s-text: var(--st-bad-text); --s-tint: var(--st-bad-tint); }
-.st-unknown { --s-line: var(--st-unk-line); --s-soft: var(--st-unk-soft); --s-text: var(--st-unk-text); --s-tint: var(--st-unk-tint); }
+.st-unknown { --s-line: var(--st-info-line); --s-soft: var(--st-info-tint); --s-text: var(--st-info-text); --s-tint: var(--st-info-tint); }
 [class*='st-'] { --s-paper: var(--st-paper); }
 .chip-status[class*='st-'] { background: var(--s-tint); color: var(--s-text); height: 34px; font-size: 15px; gap: 6px; }
 .status-icon { flex: none; }

@@ -26,6 +26,8 @@ export interface EmailAnalysis {
   domain: string | null
   /** Aussage über das ganze Sortiment, falls die Mail eine macht (wörtlich) */
   wholeRange: string | null
+  /** Stichwörter, wenn die Aussage nur für eine Produktreihe gilt (leer: ganzes Sortiment) */
+  scopeTerms: string[]
   /** YYYY-MM-DD oder null */
   date: string | null
   products: MailProduct[]
@@ -46,6 +48,7 @@ export interface AiReading {
   date: string
   applies_to_all?: boolean
   scope_quote?: string
+  scope_terms?: string[]
   products: { name: string; brand: string; barcode: string; article_number?: string; verdict: Verdict; quote: string }[]
 }
 
@@ -86,6 +89,7 @@ export function mergeAnalysis(parsed: ParsedEmail, ai: AiReading | null, aiError
     contactName: clean(ai?.contact_name) || clean(parsed.contactName ?? parsed.fromName),
     contactEmail,
     domain: contactDomain(contactEmail, website) ?? contactDomain(parsed.fromEmail, null),
+    scopeTerms: ai?.applies_to_all ? (ai.scope_terms ?? []).map(clean).filter(Boolean) : [],
     wholeRange: ai?.applies_to_all ? clean(ai.scope_quote) || 'Die Aussage gilt für das gesamte Sortiment.' : null,
     contactExtra: [role, phone && `Tel. ${phone}`, website].filter(Boolean).join(' · '),
     website: website || null,

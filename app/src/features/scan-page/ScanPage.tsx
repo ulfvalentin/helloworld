@@ -54,7 +54,7 @@ export function ScanPage({
   const [ingredients, setIngredients] = useState<IngredientInfo>(draft.ingredients)
   const [check, setCheck] = useState<CheckReport>(draft.check)
   const [context, setContext] = useState(draft.context)
-  /** Hersteller-Seite sagt eindeutig „glutenfrei“: zählt wie eine Herstellerbestätigung (Nutzer: nach Freigabe durch einen Admin) */
+  /** Hersteller-Seite sagt eindeutig „glutenfrei“: zählt wie eine Herstellerbestätigung (1a) */
   const [claim, setClaim] = useState(draft.websiteClaim ?? null)
   const today = new Date().toISOString().slice(0, 10)
   const recentPositive = (draft.existing?.confirmations ?? []).some(
@@ -62,7 +62,7 @@ export function ScanPage({
   )
   const claimConfirmation =
     claim && !recentPositive
-      ? [{ confirmed_at: today, confirms_gluten_free: true, approved_at: null }]
+      ? [{ confirmed_at: today, confirms_gluten_free: true }]
       : []
   const [editing, setEditing] = useState(false)
   // Hat der Nutzer die Zutaten selbst eingegeben/korrigiert, gelten sie als geprüft
@@ -81,6 +81,9 @@ export function ScanPage({
         labelText: input.label_text,
         certifiedLabel: input.certified_label,
         confirmations: [...(draft.existing?.confirmations ?? []), ...claimConfirmation],
+        // Freigabe (1c/1d): ein Admin gibt sofort frei, bei Nutzern prüft später ein Admin; vorhandene Produkte behalten ihre Freigabe
+        releasedAt: draft.existing ? draft.existing.released_at : isAdmin ? new Date().toISOString() : null,
+        checkedAt: context.edit ? (draft.existing?.info_updated_at ?? draft.existing?.updated_at)?.slice(0, 10) : null,
         ingredientsReliable: reliable,
       }),
     [input, draft.existing, reliable, rulesVersion, claim, isAdmin],
@@ -184,7 +187,6 @@ export function ScanPage({
             contact_domain: domain,
             contact: 'Hersteller-Website',
             note: `Hersteller-Website ${claim.url}: „${claim.statement}“`,
-            approved_at: null,
           })
           .catch(() => null)
         // Fundstelle merken: Ein Admin vergleicht sie bei der Freigabe, und die Suche lernt daraus

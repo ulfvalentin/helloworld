@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { PROVISIONAL_META, STATUS_META, type Classification } from '../lib/classify'
+import { metaFor, type Classification } from '../lib/classify'
 import { XIcon } from './icons'
 import { StatusIcon } from './statusIcons'
 
@@ -26,7 +26,7 @@ export function Verdict({
   /** wichtiger Zusatz im Banner, z. B. „Angaben älter als 6 Monate“ */
   alert?: ReactNode
 }) {
-  const meta = result.provisional ? { ...STATUS_META[result.status], ...PROVISIONAL_META } : STATUS_META[result.status]
+  const meta = metaFor(result.status, result.pendingRelease)
   return (
     <>
       <section className={`banner st-${result.status}${head ? ' with-head' : ''}`} aria-label="Einstufung">

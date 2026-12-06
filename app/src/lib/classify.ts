@@ -22,7 +22,11 @@ export interface ClassificationInput {
    * Freigegebene Aussage des Herstellers für sein ganzes Sortiment („alle Produkte glutenfrei“).
    * Zählt wie eine Herstellerbestätigung (6 Monate ab `confirmed_at`); eine Absage zu diesem Produkt geht vor.
    */
-  manufacturerRange?: { manufacturer: string; quote?: string | null; confirmed_at: string } | null
+  manufacturerRange?: { manufacturer: string; quote?: string | null; confirmed_at: string; /** Produktreihe, falls nicht das ganze Sortiment */ scope?: string | null } | null
+  /** Tag der letzten Prüfung (YYYY-MM-DD): Beginn der 6 Monate für Logo (1b) und automatische Funde (1c, 1d) */
+  checkedAt?: string | null
+  /** Freigabe durch einen Admin (1c, 1d): `null` = steht aus, fehlt = Datenbank ohne Freigabe-Spalte (gilt als freigegeben) */
+  releasedAt?: string | null
   /**
    * false: Die Zutatenliste wurde unsicher gelesen. „Keine glutenhaltigen Zutaten“ ist dann nicht
    * belastbar und wird zu „Unbekannt“. Gefundene Gluten-Wörter und Spurenhinweise zählen weiterhin.
@@ -58,8 +62,8 @@ export interface Classification {
   traces: string[]
   /** Bis wann die jüngste positive Herstellerbestätigung gilt (ISO-Datum) */
   confirmationValidUntil: string | null
-  /** „Vorläufig glutenfrei“: Herstellerangabe wartet auf die Prüfung durch einen Admin */
-  provisional?: boolean
+  /** „Neues Produkt, Überprüfung ausstehend“: Stufe 1c/1d wartet auf die Freigabe durch einen Admin */
+  pendingRelease?: boolean
 }
 
 // Glutenhaltige Getreide und Erzeugnisse (EU-LMIV Anhang II Nr. 1), deutsch + englisch.
@@ -194,29 +198,7 @@ function formatDate(d: Date): string {
   return d.toISOString().slice(0, 10)
 }
 
-/** Anzeige „Vorläufig glutenfrei“: Hersteller sagt „glutenfrei“ (Website/Mail), die finale Prüfung durch einen Admin steht noch aus. */
-export const PROVISIONAL_META = {
-  label: 'Vorläufig glutenfrei: finale Prüfung steht aus',
-  short: 'Vorläufig glutenfrei, Prüfung steht aus',
-  sub: 'Der Hersteller sagt „glutenfrei“. Ein Admin prüft das noch. Bis dahin nicht darauf verlassen – bei Zöliakie vorsichtig.',
-}
-
-/** Wartet eine positive Herstellerangabe auf die Freigabe, obwohl sonst nur „Nicht bestätigt“ gälte? */
-export function isProvisional(status: GlutenStatus, confirmations?: { confirms_gluten_free: boolean; approved_at?: string | null }[]): boolean {
-  return status === 'unverified_gluten_free' && (confirmations ?? []).some((c) => c.confirms_gluten_free && c.approved_at === null)
-}
-
-/** Bezeichnungen zum Status; mit wartender Herstellerangabe „Vorläufig glutenfrei“. */
-export function metaFor(status: GlutenStatus, confirmations?: { confirms_gluten_free: boolean; approved_at?: string | null }[]) {
-  return isProvisional(status, confirmations) ? { ...STATUS_META[status], ...PROVISIONAL_META } : STATUS_META[status]
-}
-
 export function classify(input: ClassificationInput): Classification {
-  const r = classifyCore(input)
-  return { ...r, provisional: isProvisional(r.status, input.confirmations) }
-}
-
-function classifyCore(input: ClassificationInput): Omit<Classification, 'provisional'> {
   const now = input.now ?? new Date()
   const ingredients = normalizeText(input.ingredientsText)
   // „Quelle …: Zutaten“-Zeilen enthalten die Zutaten weiterer Quellen. Sie entscheiden nichts, zeigen aber
@@ -232,38 +214,38 @@ function classifyCore(input: ClassificationInput): Omit<Classification, 'provisi
     reasons.push(words?.length ? `${text} ${words.map((w) => `„${w.word}“`).join(', ')}` : text)
   }
 
-  // --- Herstellerbestätigung (max. 6 Monate alt) ---
-  // Positive Bestätigungen zählen erst nach Freigabe; Absagen gelten sofort (Vorsicht geht vor)
-  const counted = (input.confirmations ?? []).filter((c) => !c.confirms_gluten_free || c.approved_at !== null)
-  const pending = (input.confirmations ?? []).filter((c) => c.confirms_gluten_free && c.approved_at === null)
-  const positive = counted
-    .filter((c) => c.confirms_gluten_free)
-    .sort((a, b) => b.confirmed_at.localeCompare(a.confirmed_at))
-  const latest = positive[0]
-  let confirmationValidUntil: string | null = null
-  let confirmationValid = false
-  if (latest) {
-    const until = addMonths(new Date(latest.confirmed_at + 'T00:00:00Z'), CONFIRMATION_VALID_MONTHS)
-    confirmationValidUntil = formatDate(until)
-    confirmationValid = until.getTime() >= now.getTime()
+  // --- Herstellerbestätigung (1a), Zertifizierungslogo (1b): 6 Monate gültig ---
+  // Freigaben durch Admins gibt es nur bei 1c und 1d (Produkt-Freigabe). Absagen gelten sofort.
+  const confirmations = input.confirmations ?? []
+  const byDate = (a: { confirmed_at: string }, b: { confirmed_at: string }) => b.confirmed_at.localeCompare(a.confirmed_at)
+  const latest = confirmations.filter((c) => c.confirms_gluten_free).sort(byDate)[0]
+  const latestAny = [...confirmations].sort(byDate)[0]
+  const manufacturerDenied = Boolean(latestAny && !latestAny.confirms_gluten_free)
+  const validity = (iso: string) => {
+    const until = addMonths(new Date(iso.slice(0, 10) + 'T00:00:00Z'), CONFIRMATION_VALID_MONTHS)
+    return { until, valid: until.getTime() >= now.getTime() }
   }
-  const latestAny = [...counted].sort((a, b) =>
-    b.confirmed_at.localeCompare(a.confirmed_at),
-  )[0]
-  const manufacturerDenied = latestAny && !latestAny.confirms_gluten_free
-  // Sortiment-Aussage des Herstellers: gilt, solange sie nicht abgelaufen ist
+  const confV = latest ? validity(latest.confirmed_at) : null
+  // Aussage des Herstellers für sein Sortiment (ganz oder für eine Produktreihe): zählt wie eine Bestätigung (1a)
   const range = input.manufacturerRange
-  const rangeUntil = range ? addMonths(new Date(range.confirmed_at + 'T00:00:00Z'), CONFIRMATION_VALID_MONTHS) : null
-  const rangeValid = Boolean(range && rangeUntil && rangeUntil.getTime() >= now.getTime())
-
-  // --- Zertifizierung ---
-  const certifiedByText = CERTIFICATION_TEXT.test(text)
+  const rangeV = range ? validity(range.confirmed_at) : null
+  // Logo (1b) und automatische Funde (1c, 1d) zählen ab dem Tag der letzten Prüfung
+  const checkedV = input.checkedAt ? validity(input.checkedAt) : null
   const certified = Boolean(input.certifiedLabel)
+  const certifiedValid = certified && (checkedV?.valid ?? true)
+  const valid1ab = !manufacturerDenied && Boolean(certifiedValid || confV?.valid || rangeV?.valid)
+  const expired1ab = !valid1ab && !manufacturerDenied && Boolean((certified && !certifiedValid) || (confV && !confV.valid) || (rangeV && !rangeV.valid))
+  const untilOf = (...vs: ({ until: Date; valid: boolean } | null)[]) => {
+    const ok = vs.filter((v): v is { until: Date; valid: boolean } => Boolean(v?.valid)).sort((a, b) => b.until.getTime() - a.until.getTime())[0]
+    return ok ? formatDate(ok.until) : null
+  }
+  const certifiedByText = CERTIFICATION_TEXT.test(text)
 
   // Die Einstufung stützt sich allein auf die Zutatenliste. Verpackungstext, Werbeaussagen und Datenbank-Tags
   // (die z. B. Zubereitungshinweise oder Fremdtexte enthalten können) fließen nicht ein.
   // Spurenhinweise stehen oft mitten in der Zutatenliste – vor der Zutatensuche entfernen.
   const { statements: traces, rest: ingredientsRest } = findTraceStatements(ingredients)
+  // Zutaten, die als glutenfrei gekennzeichnet sind („glutenfreie Weizenstärke“), zählen nicht als Gluten-Zutat
   const glutenFindings: GlutenFinding[] = findGlutenMatches(ingredientsRest).map((m) => ({ ...m, where: 'zutaten' as const }))
   const glutenSources = [...new Set(glutenFindings.flatMap((f) => f.cereal.split(', ')))]
   const glutenTraces = traces.filter((t) => findGlutenSources(t).length > 0)
@@ -275,59 +257,24 @@ function classifyCore(input: ClassificationInput): Omit<Classification, 'provisi
         conflicts.push({ ...m, where: 'quelle', source: src.name })
     }
   }
+  const done = (status: GlutenStatus, extra: { validUntil?: string | null; pendingRelease?: boolean; findings?: GlutenFinding[] } = {}): Classification => ({
+    status,
+    reasons,
+    explanation,
+    glutenFindings: extra.findings ?? glutenFindings,
+    glutenSources,
+    traces,
+    confirmationValidUntil: extra.validUntil ?? null,
+    pendingRelease: extra.pendingRelease ?? false,
+  })
 
-  // 1) Sicher glutenfrei lt. Hersteller (Logo oder Herstellerbestätigung)
-  if (!manufacturerDenied && (certified || confirmationValid || rangeValid)) {
-    if (certified) {
-      add('Zertifizierungslogo (durchgestrichene Ähre) auf der Verpackung bestätigt.')
-    }
-    if (confirmationValid) {
-      add(
-        `Hersteller hat am ${latest.confirmed_at} Glutenfreiheit bestätigt (gültig bis ${confirmationValidUntil}).`,
-      )
-    }
-    if (!confirmationValid && rangeValid && range) {
-      add(
-        `${range.manufacturer} hat am ${range.confirmed_at} Glutenfreiheit für das ganze Sortiment bestätigt (gültig bis ${formatDate(rangeUntil!)})${range.quote ? `: „${range.quote}“` : '.'}`,
-      )
-    }
-    if (glutenSources.length) {
-      add(
-        `Hinweis: Zutatenliste nennt ${glutenSources.join(', ')} – bei zertifizierten Produkten unter 20 ppm (z. B. glutenfreie Weizenstärke).`,
-      )
-    }
-    return {
-      status: 'verified_gluten_free',
-      reasons,
-      explanation,
-      glutenFindings,
-      glutenSources,
-      traces,
-      confirmationValidUntil: confirmationValid || !rangeValid ? confirmationValidUntil : formatDate(rangeUntil!),
-    }
-  }
-
-  if (manufacturerDenied) {
-    add(`Hersteller hat am ${latestAny.confirmed_at} Glutenfreiheit NICHT bestätigt.`)
-  } else if (latest && !confirmationValid) {
-    add(
-      `Herstellerbestätigung vom ${latest.confirmed_at} ist abgelaufen (älter als ${CONFIRMATION_VALID_MONTHS} Monate) – bitte erneut anfragen.`,
-    )
-  }
-  if (pending.length) add(`Herstellerbestätigung vom ${pending[0].confirmed_at} wartet noch auf Freigabe durch einen Admin.`)
-  if (certifiedByText && !certified) {
-    add(
-      'Text deutet auf eine Zertifizierung hin – bitte Logo auf der Verpackung prüfen und bestätigen.',
-    )
-  }
-
-  // 2) Enthält Gluten
+  // Stufe 4a: glutenhaltige Zutat – gilt immer, auch bei Bestätigung oder Logo
   if (glutenSources.length) {
     add('In der Zutatenliste stehen glutenhaltige Zutaten:', glutenFindings)
-    return { status: 'contains_gluten', reasons, explanation, glutenFindings, glutenSources, traces, confirmationValidUntil }
+    return done('contains_gluten')
   }
 
-  // 2b) Widerspruch zwischen den Quellen: lieber nichts behaupten
+  // Stufe 3a: Widerspruch zwischen den Quellen – lieber nichts behaupten
   if (conflicts.length) {
     for (const name of [...new Set(conflicts.map((f) => f.source))])
       add(
@@ -335,44 +282,80 @@ function classifyCore(input: ClassificationInput): Omit<Classification, 'provisi
         conflicts.filter((f) => f.source === name),
       )
     add('Bitte die Zutatenliste auf der Packung prüfen oder korrigieren.')
-    return { status: 'unknown', reasons, explanation, glutenFindings: conflicts, glutenSources, traces, confirmationValidUntil }
+    return done('unknown', { findings: conflicts })
   }
 
-  // 3) Spuren von Gluten (nur, wenn der Hinweis in der Zutatenliste steht)
-  if (glutenTraces.length || manufacturerDenied) {
-    if (glutenTraces.length)
-      add('Spurenhinweis in der Zutatenliste – mögliche Spuren von:', findGlutenMatches(glutenTraces.join(' ')))
-    return { status: 'may_contain_gluten', reasons, explanation, glutenFindings, glutenSources, traces, confirmationValidUntil }
+  // Stufe 4b: Hersteller hat Glutenfreiheit abgelehnt
+  if (manufacturerDenied) {
+    add(`Hersteller hat am ${latestAny.confirmed_at} Glutenfreiheit NICHT bestätigt.`)
+    return done('contains_gluten')
   }
 
-  // 4) Keine glutenhaltigen Zutaten (auch wenn „glutenfrei“ draufsteht, aber ohne Logo/Bestätigung)
-  const claim = GLUTEN_FREE_CLAIM.test(text)
-  if (ingredients) {
-    if (input.ingredientsReliable === false) {
-      add('Die Zutatenliste wurde unsicher gelesen – bitte prüfen oder korrigieren, bevor du dich darauf verlässt.')
-      return { status: 'unknown', reasons, explanation, glutenFindings, glutenSources, traces, confirmationValidUntil }
-    }
-    // Hersteller-Regel: Spuren werden immer ausgewiesen – ohne Spurenhinweis also keine Spuren
-    if (input.manufacturerRule && !manufacturerDenied && traces.length === 0) {
-      add('Keine glutenhaltigen Zutaten und kein Spurenhinweis.')
+  // Stufe 1a / 1b: Bestätigung des Herstellers oder Zertifizierungslogo
+  if (valid1ab) {
+    if (certifiedValid) add('Zertifizierungslogo (durchgestrichene Ähre) auf der Verpackung bestätigt.')
+    if (confV?.valid && latest) add(`Hersteller hat am ${latest.confirmed_at} Glutenfreiheit bestätigt (gültig bis ${formatDate(confV.until)}).`)
+    if (!confV?.valid && rangeV?.valid && range)
       add(
-        `${input.manufacturerRule.manufacturer} weist Spuren laut eigener Aussage immer aus${input.manufacturerRule.quote ? `: „${input.manufacturerRule.quote}“` : ''}.`,
+        `${range.manufacturer} hat am ${range.confirmed_at} Glutenfreiheit für ${range.scope ? `dieses Sortiment (${range.scope})` : 'das ganze Sortiment'} bestätigt (gültig bis ${formatDate(rangeV.until)})${range.quote ? `: „${range.quote}“` : '.'}`,
       )
-      return { status: 'verified_gluten_free', reasons, explanation, glutenFindings, glutenSources, traces, confirmationValidUntil }
-    }
-    add('Keine glutenhaltigen Zutaten gefunden.')
-    if (claim)
-      add('„Glutenfrei“ steht auf der Verpackung, oder auf der Hersteller-Website – aber ohne Zertifizierungslogo.')
-    if (traces.length) add(`Spurenhinweis ohne Gluten: „${traces.join('; ')}“.`)
-    add('Spuren von Gluten sind möglich (z. B. aus derselben Fabrik) – der Hersteller hat es nicht ausgeschlossen.')
-    add(
-      'Für „Sicher glutenfrei“: Hersteller anfragen (gilt 6 Monate) oder Zertifizierungslogo bestätigen.',
-    )
-    return { status: 'unverified_gluten_free', reasons, explanation, glutenFindings, glutenSources, traces, confirmationValidUntil }
+    return done('verified_gluten_free', { validUntil: untilOf(confV, rangeV, certifiedValid ? checkedV : null) ?? untilOf(checkedV) })
   }
 
-  add('Ohne Zutatenliste ist keine Aussage möglich. Bitte die Zutatenliste fotografieren.')
-  return { status: 'unknown', reasons, explanation, glutenFindings, glutenSources, traces, confirmationValidUntil }
+  // Stufe 4b: Spurenhinweis mit Gluten in der Zutatenliste
+  if (glutenTraces.length) {
+    add('Spurenhinweis in der Zutatenliste – mögliche Spuren von:', findGlutenMatches(glutenTraces.join(' ')))
+    return done('contains_gluten')
+  }
+
+  const hasList = Boolean(ingredients)
+  const reliableList = input.ingredientsReliable !== false
+  // Stufe 1c: Spuren anderer Lebensmittel, aber nicht von Gluten · 1d: keine Spuren und Hersteller-Regel „Spuren immer ausgewiesen“
+  const auto1c = hasList && reliableList && traces.length > 0
+  const auto1d = hasList && reliableList && traces.length === 0 && Boolean(input.manufacturerRule)
+  const released = input.releasedAt !== null // undefined: Datenbank ohne Freigabe-Spalte, gilt als freigegeben
+
+  // Stufe 2: war als glutenfrei eingestuft, aber länger als 6 Monate her
+  if (expired1ab || ((auto1c || auto1d) && released && checkedV && !checkedV.valid)) {
+    if (latest && confV && !confV.valid)
+      add(`Herstellerbestätigung vom ${latest.confirmed_at} ist abgelaufen (älter als ${CONFIRMATION_VALID_MONTHS} Monate).`)
+    add(`Das Produkt war als glutenfrei eingestuft, die Prüfung ist aber länger als ${CONFIRMATION_VALID_MONTHS} Monate her. Bitte erneut scannen oder fotografieren.`)
+    return done('renew_gluten_free')
+  }
+
+  if (certifiedByText && !certified) add('Text deutet auf eine Zertifizierung hin – bitte Logo auf der Verpackung prüfen und bestätigen.')
+
+  // Stufe 3b / 3c: Zutatenliste unsicher gelesen oder fehlt
+  if (hasList && !reliableList) {
+    add('Die Zutatenliste wurde unsicher gelesen – bitte prüfen oder korrigieren, bevor du dich darauf verlässt.')
+    return done('unknown')
+  }
+  if (!hasList) {
+    add('Ohne Zutatenliste ist keine Aussage möglich. Bitte die Zutatenliste fotografieren.')
+    return done('unknown')
+  }
+
+  if (auto1c || auto1d) {
+    add('Keine glutenhaltigen Zutaten gefunden.')
+    if (auto1c) add(`Spurenhinweis ohne Gluten: „${traces.join('; ')}“ (1c).`)
+    else
+      add(
+        `${input.manufacturerRule!.manufacturer} weist Spuren laut eigener Aussage immer aus${input.manufacturerRule!.quote ? `: „${input.manufacturerRule!.quote}“` : ''} – hier steht kein Spurenhinweis (1d).`,
+      )
+    if (!released) {
+      add('Neues Produkt, Überprüfung ausstehend: Ein Admin gibt die Einstufung „Sicher glutenfrei“ noch frei.')
+      return done('unknown', { pendingRelease: true })
+    }
+    return done('verified_gluten_free', { validUntil: checkedV ? formatDate(checkedV.until) : null })
+  }
+
+  // Saubere Zutatenliste, aber nichts bestätigt: nicht sicher bewertbar (Spuren sind offen)
+  add('Keine glutenhaltigen Zutaten gefunden.')
+  if (GLUTEN_FREE_CLAIM.test(text))
+    add('„Glutenfrei“ steht auf der Verpackung, oder auf der Hersteller-Website – aber ohne Zertifizierungslogo oder Bestätigung.')
+  add('Der Hersteller hat Glutenfreiheit nicht bestätigt. Spuren von Gluten sind möglich (z. B. aus derselben Fabrik).')
+  add('Für „Sicher glutenfrei“: Hersteller anfragen (gilt 6 Monate) oder Zertifizierungslogo bestätigen.')
+  return done('unknown')
 }
 
 /**
@@ -381,25 +364,43 @@ function classifyCore(input: ClassificationInput): Omit<Classification, 'provisi
  * Unsichere Ergebnisse sind nie „safe“: Unbekannt läuft unter „warn“.
  */
 export const STATUS_META: Record<GlutenStatus, { label: string; short: string; tone: 'safe' | 'info' | 'warn' | 'danger' | 'neutral'; sub: string }> = {
-  verified_gluten_free: { label: 'Glutenfrei laut Hersteller', short: 'Glutenfrei laut Hersteller', tone: 'safe', sub: 'Der Hersteller bestätigt: glutenfrei.' },
-  unverified_gluten_free: {
-    label: 'Nicht bestätigt: keine Gluten-Zutaten gefunden',
-    short: 'Nicht bestätigt, keine Gluten-Zutat',
-    tone: 'info',
-    sub: 'Der Hersteller hat Glutenfreiheit nicht bestätigt. Spuren sind möglich – bei Zöliakie vorsichtig.',
+  verified_gluten_free: {
+    label: 'Sicher glutenfrei',
+    short: 'Sicher glutenfrei',
+    tone: 'safe',
+    sub: 'Vom Hersteller oder durch Zertifikat bestätigt. Gilt 6 Monate.',
   },
-  may_contain_gluten: { label: 'Spuren von Gluten möglich', short: 'Spuren von Gluten möglich', tone: 'warn', sub: 'Für Zöliakie nicht geeignet.' },
-  contains_gluten: { label: 'Enthält Gluten', short: 'Enthält Gluten', tone: 'danger', sub: 'Bei Zöliakie nicht essen.' },
-  unknown: { label: 'Nicht sicher bewertbar', short: 'Nicht sicher bewertbar', tone: 'neutral', sub: 'Zutaten nicht lesbar oder widersprüchlich. Bitte Packung prüfen.' },
+  renew_gluten_free: {
+    label: 'Glutenfrei – bitte erneuern',
+    short: 'Glutenfrei – bitte erneuern',
+    tone: 'warn',
+    sub: 'Das Produkt war glutenfrei, die Prüfung ist über 6 Monate her. Bitte erneut scannen oder fotografieren.',
+  },
+  unknown: {
+    label: 'Nicht sicher bewertbar',
+    short: 'Nicht sicher bewertbar',
+    tone: 'info',
+    sub: 'Zutaten nicht lesbar, widersprüchlich oder vom Hersteller nicht bestätigt. Bitte Packung prüfen.',
+  },
+  contains_gluten: { label: 'Gluten', short: 'Gluten', tone: 'danger', sub: 'Enthält Gluten oder Spuren davon. Bei Zöliakie nicht essen.' },
+}
+
+/** Hinweis bei Produkten, deren Einstufung „Sicher glutenfrei“ (1c/1d) noch auf die Freigabe wartet. */
+export const PENDING_RELEASE_TEXT = 'Neues Produkt, Überprüfung ausstehend'
+
+/** Bezeichnungen zum Status; ein Produkt, das auf Freigabe wartet, zeigt den Hinweis statt der Stufe. */
+export function metaFor(status: GlutenStatus, pendingRelease?: boolean) {
+  return pendingRelease && status === 'unknown'
+    ? { ...STATUS_META.unknown, label: PENDING_RELEASE_TEXT, short: PENDING_RELEASE_TEXT, sub: 'Ein Admin prüft dieses Produkt noch. Bis dahin nicht darauf verlassen – bei Zöliakie vorsichtig.' }
+    : STATUS_META[status]
 }
 
 /** Kurze Namen für Filter und Statistik (nur dort, wo wenig Platz ist; sonst immer die vollen Namen). */
 export const STATUS_FILTER_LABEL: Record<GlutenStatus, string> = {
-  verified_gluten_free: 'Vom Hersteller bestätigt',
-  unverified_gluten_free: 'Nicht bestätigt',
-  may_contain_gluten: 'Spuren möglich',
-  contains_gluten: 'Enthält Gluten',
-  unknown: 'Unbekannt',
+  verified_gluten_free: 'Sicher glutenfrei',
+  renew_gluten_free: 'Bitte erneuern',
+  unknown: 'Nicht sicher bewertbar',
+  contains_gluten: 'Gluten',
 }
 
 /** Hafer verträgt nicht jeder mit Zöliakie – auch glutenfreien nicht. Hinweis, wenn Hafer im Spiel ist. */
