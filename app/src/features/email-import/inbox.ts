@@ -11,6 +11,8 @@ export interface InboxMail {
   attachments: { filename: string | null; content_type: string | null; size: number | null }[]
   authentication: { spf?: string; dkim?: string; dmarc?: string }
   status: 'neu' | 'erledigt' | 'verworfen'
+  /** `null`: Absender hat kein Konto in der App (Mail trotzdem im Posteingang, damit Admins alles sehen) */
+  forwarded_by?: string | null
   /** wann jemand die Mail zum ersten Mal geöffnet hat (`null`: neu) */
   opened_at?: string | null
 }
@@ -18,13 +20,13 @@ export interface InboxMail {
 /** Adresse, an die Hersteller-Mails weitergeleitet werden (in Vercel über VITE_INBOUND_EMAIL änderbar). */
 export const INBOUND_ADDRESS = (import.meta.env.VITE_INBOUND_EMAIL as string | undefined) || 'bestaetigung@in.wheatshield.de'
 
-/** `ready: false`, wenn die Tabelle noch fehlt (Migration nicht ausgeführt) oder keine Datenbank angebunden ist. */
+/** Alle eingegangenen Mails (auch erledigte und verworfene) für Admins. `ready: false`, wenn die Tabelle noch fehlt (Migration nicht ausgeführt) oder keine Datenbank angebunden ist. */
 export async function listInbox(): Promise<{ ready: boolean; mails: InboxMail[] }> {
   // Demo-Modus: Posteingang aus dem Browser-Speicher (zum Ausprobieren, sonst leer)
-  if (!supabase) return { ready: true, mails: demoMails().filter((m) => m.status === 'neu') }
+  if (!supabase) return { ready: true, mails: demoMails() }
   const query = (cols: string) =>
-    supabase!.from('inbound_emails').select(cols).eq('status', 'neu').order('received_at', { ascending: false }).limit(50)
-  const base = 'id, received_at, forwarded_by_email, subject, body, attachments, authentication, status'
+    supabase!.from('inbound_emails').select(cols).order('received_at', { ascending: false }).limit(100)
+  const base = 'id, received_at, forwarded_by, forwarded_by_email, subject, body, attachments, authentication, status'
   let { data, error } = await query(`${base}, opened_at`)
   // Datenbank noch ohne opened_at (Migration 20261204000000): alles gilt als neu
   if (error && /opened_at/.test(error.message)) ({ data, error } = await query(base))
@@ -82,7 +84,7 @@ export async function markOpened(id: string): Promise<void> {
 /** Anzahl neuer, noch nicht geöffneter Mails (für den grünen Punkt auf der Startseite). */
 export async function countNewInbox(): Promise<number> {
   const { ready, mails } = await listInbox().catch(() => ({ ready: false, mails: [] as InboxMail[] }))
-  return ready ? mails.filter((m) => !m.opened_at).length : 0
+  return ready ? mails.filter((m) => m.status === 'neu' && !m.opened_at).length : 0
 }
 
 /** Eine vom Nutzer weitergeleitete Mail mit Stand der Bearbeitung („Meine E-Mails“). */

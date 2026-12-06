@@ -4,9 +4,9 @@ Antworten von Herstellern oder Händlern zu Gluten werden an **bestaetigung@in.w
 Sie erscheinen in der App unter **E-Mail → Posteingang**. Die KI erkennt alle Produkte der Mail mit ihrer Aussage;
 ein Nutzer prüft und speichert sie als Herstellerbestätigung.
 
-- Angenommen werden nur Mails von Adressen, die in der App ein Konto haben (die Weiterleitung muss von der
-  Login-Adresse kommen). Alles andere wird verworfen.
-- Der Posteingang ist für alle angemeldeten Nutzer gemeinsam sichtbar.
+- Alle Mails landen im Posteingang. Nutzer sehen unter „Deine E-Mails“ nur ihre eigenen (Weiterleitung von der Login-Adresse);
+  Mails von Absendern ohne Konto sieht nur ein Admin, mit dem Hinweis „Absender ohne Konto“ (Migration `20261214000000_inbox_alle_mails.sql`).
+- Admins sehen im Posteingang **alle** eingegangenen Mails, auch erledigte und verworfene (Anzeige „übernommen“ / „verworfen“).
 - Anhänge (z. B. PDF-Zertifikate) werden aufgelistet, aber noch nicht ausgewertet.
 
 ## Einrichtung (einmalig)
