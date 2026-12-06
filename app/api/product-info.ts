@@ -33,6 +33,8 @@ export interface ProductInfoResult {
   glutenStatements: string[]
   /** Seite, auf der die Glutenfrei-Aussage steht (kann von der Produktseite abweichen) */
   statementUrl?: string | null
+  /** alle gefundenen Aussagen mit der Seite, auf der sie stehen */
+  statementSources?: { statement: string; url: string }[]
   allergens: string | null
   /** Produktfoto der Seite (schema.org-Bild oder og:image), absolute https-Adresse */
   imageUrl: string | null
@@ -246,6 +248,27 @@ export function productGlutenStatements(text: string, tokens: string[]): string[
     // Kurze Sätze stehen oft in einer eigenen Zeile („Es ist glutenfrei.“): die drei Zeilen davor gehören zum Zusammenhang
     const n = normalize(lines.slice(Math.max(0, i - 3), i + 1).join(' '))
     if (tokens.every((t) => n.includes(t))) out.push(...extractGlutenStatements(line))
+  })
+  return out
+}
+
+/** Aussagen des Herstellers, dass Glutenfreiheit nicht garantiert wird, o. Ä. – eindeutige Verneinungen, nicht bloß „kein“. */
+export const DENIAL =
+  /(nicht|kein\w*)\s+(?:\w+\s+){0,3}garantier|garantier\w*\s+(?:wir\s+)?nicht|keine\s+garantie|nicht\s+(?:\w+\s+)?glutenfrei|nicht\s+frei\s+von\s+gluten|\benth[aä]lt(?:en)?\s+(?!kein)(?:\w+\s+)?gluten|spuren\s+(?:von\s+)?(?:gluten|weizen|getreide)|kreuzkontamin|nicht\s+aus(?:zu)?schlie/i
+
+/**
+ * Verneinende Aussagen zu Gluten aus Absätzen, die die Marke nennen (z. B. FAQ: „… kann kein Gluten garantiert werden“).
+ * `brand`: Marke ohne Sonderzeichen („mms“); verglichen wird mit dem ebenso bereinigten Text der Umgebung.
+ */
+export function brandDenials(text: string, brand: string): string[] {
+  if (brand.length < 3) return []
+  const lines = text.split('\n')
+  const out: string[] = []
+  lines.forEach((line, i) => {
+    if (!/gluten/i.test(line)) return
+    const around = normalize(lines.slice(Math.max(0, i - 3), i + 1).join(' ')).replace(/[^a-z0-9]/g, '')
+    if (!around.includes(brand)) return
+    for (const st of extractGlutenStatements(line)) if (DENIAL.test(st) && !/kein\w*\s+gluten\s+(?:enth|verwend|zutat)/i.test(st)) out.push(st)
   })
   return out
 }
@@ -710,36 +733,60 @@ export async function findProductInfo(q: ProductInfoQuery): Promise<ProductInfoR
    * Marke („Mondamin Feine Speisestärke … Es ist glutenfrei.“). Aussagen zählen nur aus Absätzen, die das Produkt nennen.
    */
   const siteStatements = async (r: ProductInfoResult): Promise<{ statement: string; url: string }[]> => {
-    if (!r.sourceUrl) return []
-    const root = registrable(new URL(r.sourceUrl).hostname)
-    const sameSite = (u: string) => {
+    // Alle Websites des Herstellers: die gefundene Seite und jede Website von der Packung (z. B. mars.de und mms.com)
+    const roots = new Map<string, string>() // registrierbare Domain → Ursprung
+    for (const u of [r.sourceUrl, ...q.urls]) {
+      if (!u || /openfoodfacts|openbeautyfacts|openproductsfacts/i.test(u)) continue
       try {
-        return registrable(new URL(u).hostname) === root
+        const url = new URL(u)
+        roots.set(registrable(url.hostname), url.origin)
       } catch {
-        return false
+        // ungültige Adresse
       }
     }
-    const hit = pages.find((pg) => pg.url === r.sourceUrl)
-    const related = (hit?.links ?? [])
-      .filter((l) => sameSite(l.href) && /[uü]ber|about|faq|h[äa]ufig|fragen|produkte|allergen|ern[äa]hrung|unverträglich|glutenfrei/i.test(`${l.label} ${new URL(l.href).pathname}`))
-      .map((l) => l.href.split('#')[0])
-    const home = `${new URL(r.sourceUrl).origin}/`
-    const learned = (q.learned ?? []).filter(sameSite)
-    for (const u of [...new Set([...learned, home, ...related])].slice(0, 6)) if (sameSite(u)) await visit(u)
+    if (roots.size === 0) return []
+    const siteOf = (u: string) => {
+      try {
+        return registrable(new URL(u).hostname)
+      } catch {
+        return ''
+      }
+    }
+    const sameSite = (u: string) => roots.has(siteOf(u))
+    const interesting = /[uü]ber|about|faq|h[äa]ufig|fragen|produkte|allergen|ern[äa]hrung|unverträglich|glutenfrei|inhaltsstoffe|zutaten|qualit/i
+    const toVisit: string[] = []
+    for (const [domain, origin] of roots) {
+      const home = pages.find((pg) => siteOf(pg.url) === domain)
+      const related = pages
+        .filter((pg) => siteOf(pg.url) === domain)
+        .flatMap((pg) => pg.links)
+        .filter((l) => sameSite(l.href) && interesting.test(`${l.label} ${new URL(l.href).pathname}`))
+        .map((l) => l.href.split('#')[0])
+      // Häufige Adressen der FAQ-Seite (deutsch zuerst), falls kein Link gefunden wurde
+      const faqGuess = ['/de-de/faq', '/de/faq', '/faq', '/faqs', '/haeufige-fragen', '/de-de/haeufige-fragen'].map((x) => `${origin}${x}`)
+      const learned = (q.learned ?? []).filter((u) => siteOf(u) === domain)
+      toVisit.push(...learned, `${origin}/`, ...related.slice(0, 5), ...(related.some((u) => /faq|fragen/i.test(u)) ? [] : faqGuess.slice(0, 3)))
+      void home
+    }
+    for (const u of [...new Set(toVisit)].slice(0, 14)) await visit(u)
     const avoid = new Set((q.avoid ?? []).map((u) => u.split('#')[0]))
+    const brand = brandSlug(q.brand)
     const out: { statement: string; url: string }[] = []
-    for (const pg of pages.filter((x) => sameSite(x.url) && !avoid.has(x.url.split('#')[0])))
-      for (const statement of productGlutenStatements(pg.text, tokens)) if (!out.some((o) => o.statement === statement)) out.push({ statement, url: pg.url })
-    return out.slice(0, 3)
+    for (const pg of pages.filter((x) => sameSite(x.url) && !avoid.has(x.url.split('#')[0]))) {
+      // Aussagen zum Produkt (Name) und – für Verneinungen – auch zur Marke („M&M'S“ → „mms“)
+      for (const statement of [...productGlutenStatements(pg.text, tokens), ...brandDenials(pg.text, brand)])
+        if (!out.some((o) => o.statement === statement)) out.push({ statement, url: pg.url })
+    }
+    return out.slice(0, 4)
   }
   const done = async (): Promise<ProductInfoResult> => {
     const r = build()
-    if (r.found && r.exact && r.source === 'hersteller' && r.glutenStatements.length === 0 && tokens.length > 0)
-    {
-      const found = await siteStatements(r).catch(() => [])
-      return { ...r, glutenStatements: found.map((f) => f.statement), statementUrl: found[0]?.url ?? null }
-    }
-    return r
+    // Auch wenn die Produktseite schon etwas nennt: FAQ-Seiten können einschränken („Gluten kann nicht garantiert werden“)
+    if (tokens.length === 0 && !brandSlug(q.brand)) return r
+    if (Date.now() > ctx.deadline - 4000) return r
+    const found = await siteStatements(r).catch(() => [])
+    if (found.length === 0) return r
+    return { ...r, glutenStatements: [...new Set([...r.glutenStatements, ...found.map((f) => f.statement)])], statementUrl: found[0].url, statementSources: found }
   }
   if (!canMatch) return done()
 

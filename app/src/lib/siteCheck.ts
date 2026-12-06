@@ -4,7 +4,7 @@ import { lookupManufacturer, type ManufacturerResult } from './manufacturer'
 import { repository } from './repository'
 import { sourceFields, stripProduct } from './runCheck'
 import type { Product } from '../types'
-import { websiteGlutenFreeClaim } from './websiteClaim'
+import { websiteFinding } from './websiteClaim'
 
 const DAY = 864e5
 
@@ -27,9 +27,9 @@ export async function checkProductSite(product: Product): Promise<{ product: Pro
   )
   const parts = [done.notice]
   let current = done.product ?? product
-  const claim = websiteGlutenFreeClaim(found)
+  const claim = websiteFinding(found)
   const today = new Date().toISOString().slice(0, 10)
-  const recent = current.confirmations.some((c) => c.confirms_gluten_free && Date.parse(today) - Date.parse(c.confirmed_at) < 30 * DAY)
+  const recent = current.confirmations.some((c) => c.confirms_gluten_free === !claim?.denied && Date.parse(today) - Date.parse(c.confirmed_at) < 30 * DAY)
   if (claim && !recent) {
     let domain: string | null = null
     try {
@@ -40,7 +40,7 @@ export async function checkProductSite(product: Product): Promise<{ product: Pro
     try {
       current = await repository.addConfirmation(current.id, {
         confirmed_at: today,
-        confirms_gluten_free: true,
+        confirms_gluten_free: !claim.denied,
         contact_name: null,
         contact_email: null,
         contact_domain: domain,
@@ -48,7 +48,7 @@ export async function checkProductSite(product: Product): Promise<{ product: Pro
         note: `Hersteller-Website ${claim.url}: „${claim.statement}“`,
       })
       await recordFinding({ product_id: current.id, page_url: claim.url, statement: claim.statement }).catch(() => null)
-      parts.push(`Auf der Website steht: „${claim.statement}“ – als Herstellerangabe gespeichert.`)
+      parts.push(claim.denied ? `Auf der Website steht: „${claim.statement}“ – als Absage des Herstellers gespeichert.` : `Auf der Website steht: „${claim.statement}“ – als Herstellerangabe gespeichert.`)
     } catch {
       parts.push(`Auf der Website steht: „${claim.statement}“ – konnte aber nicht gespeichert werden.`)
     }

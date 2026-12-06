@@ -57,12 +57,13 @@ export function ScanPage({
   /** Hersteller-Seite sagt eindeutig „glutenfrei“: zählt wie eine Herstellerbestätigung (1a) */
   const [claim, setClaim] = useState(draft.websiteClaim ?? null)
   const today = new Date().toISOString().slice(0, 10)
-  const recentPositive = (draft.existing?.confirmations ?? []).some(
-    (c) => c.confirms_gluten_free && Date.parse(today) - Date.parse(c.confirmed_at) < 30 * 864e5,
+  const recentSame = (draft.existing?.confirmations ?? []).some(
+    (c) => c.confirms_gluten_free === !claim?.denied && Date.parse(today) - Date.parse(c.confirmed_at) < 30 * 864e5,
   )
+  const recentPositive = recentSame
   const claimConfirmation =
     claim && !recentPositive
-      ? [{ confirmed_at: today, confirms_gluten_free: true }]
+      ? [{ confirmed_at: today, confirms_gluten_free: !claim.denied }]
       : []
   const [editing, setEditing] = useState(false)
   // Hat der Nutzer die Zutaten selbst eingegeben/korrigiert, gelten sie als geprüft
@@ -181,7 +182,7 @@ export function ScanPage({
         await repository
           .addConfirmation(product.id, {
             confirmed_at: today,
-            confirms_gluten_free: true,
+            confirms_gluten_free: !claim.denied,
             contact_name: null,
             contact_email: null,
             contact_domain: domain,
