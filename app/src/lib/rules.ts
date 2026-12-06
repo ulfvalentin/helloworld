@@ -93,12 +93,23 @@ export function ingredientCount(text: string | null | undefined): number {
   return parts.map((x) => x.replace(/[.\s]+$/, '').trim()).filter(Boolean).length
 }
 
-function makerMatches(r: ManufacturerRule, p: RuleTarget): boolean {
+/**
+ * Gehört das Produkt zu diesem Hersteller? Gleiche Domain (auch Unterdomain), oder Marke und Herstellername beginnen gleich
+ * (in beide Richtungen: „Fuchs“ passt zu „Fuchs Gruppe“), oder das erste Wort stimmt überein (ab 4 Zeichen).
+ */
+export function isMakerProduct(maker: { manufacturer: string; domain?: string | null }, p: RuleTarget): boolean {
   const domain = p.contact_domain ?? hostOf(p.source_url)
-  const brand = norm(p.brand)
-  return Boolean(
-    (r.domain && domain && (domain === r.domain || domain.endsWith(`.${r.domain}`))) || (brand && norm(r.manufacturer) && brand.startsWith(norm(r.manufacturer))),
-  )
+  if (maker.domain && domain && (domain === maker.domain || domain.endsWith(`.${maker.domain}`))) return true
+  const b = norm(p.brand)
+  const m = norm(maker.manufacturer)
+  if (!b || !m) return false
+  if (b.startsWith(m) || (b.length >= 4 && m.startsWith(b))) return true
+  const fb = b.split(' ')[0]
+  return fb.length >= 4 && fb === m.split(' ')[0]
+}
+
+function makerMatches(r: ManufacturerRule, p: RuleTarget): boolean {
+  return isMakerProduct(r, p)
 }
 
 const hay = (p: RuleTarget) => norm(`${p.name ?? ''} ${p.brand ?? ''}`)
@@ -149,6 +160,25 @@ export function rangeRuleFor(p: RuleTarget): ManufacturerRule | null {
       .sort((a, b) => (b.confirmed_at ?? '').localeCompare(a.confirmed_at ?? ''))
       .find((r) => scopeMatches(r, p)) ?? null
   )
+}
+
+/** Für Admins: Welche Sortiment-Regeln des Herstellers gelten für das Produkt, und warum (nicht)? */
+export function ruleDiagnostics(p: RuleTarget): { label: string; verdict: 'yes' | 'no'; applies: boolean; why: string }[] {
+  return rangeRules(p).map((r) => {
+    const label = r.scope ?? 'Ganzes Sortiment'
+    const verdict = isNo(r) ? ('no' as const) : ('yes' as const)
+    const excluded = verdict === 'yes' ? hits(r.exclude_terms, hay(p)) : null
+    if (excluded) return { label, verdict, applies: false, why: `Das Produkt steht auf der Ausnahmeliste („${excluded}“).` }
+    const terms = (r.scope_terms ?? []).map(norm).filter(Boolean)
+    if (terms.length && !terms.some((t) => hay(p).includes(t))) return { label, verdict, applies: false, why: `Der Produktname enthält keines der Wörter (${(r.scope_terms ?? []).join(', ')}).` }
+    if (r.ingredient_kind) {
+      const n = ingredientCount(p.ingredients_text)
+      if (n === 0) return { label, verdict, applies: false, why: 'Es gibt keine Zutatenliste – ob Mono oder Mischung, lässt sich nicht bestimmen.' }
+      if (r.ingredient_kind === 'mono' ? n !== 1 : n < 2)
+        return { label, verdict, applies: false, why: `Das Produkt hat ${n} ${n === 1 ? 'Zutat' : 'Zutaten'}, die Regel gilt nur für ${r.ingredient_kind === 'mono' ? 'Produkte mit einer Zutat' : 'Mischungen'}.` }
+    }
+    return { label, verdict, applies: true, why: verdict === 'yes' ? 'Die Regel gilt (nur ohne glutenhaltige Zutat).' : 'Die Regel gilt: keine Zusage des Herstellers.' }
+  })
 }
 
 /** Beide Regeln (und eine Ausnahme) als Eingabe für die Einstufung. */

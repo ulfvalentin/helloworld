@@ -29,3 +29,28 @@ describe('Neubewertung aller Produkte nach neuen Regeln', () => {
     expect(changesAfterRules([product('1', 'Pfeffer', 'Pfeffer')], 'x')).toEqual([])
   })
 })
+
+describe('Hinweis an allen Produkten des Herstellers', () => {
+  afterEach(() => setRules([]))
+  it('markiert alle Produkte des Herstellers zum Prüfen, auch ohne geänderte Einstufung', async () => {
+    const { recheckAfterRules } = await import('./statusChanges')
+    setRules([])
+    const before = [product('1', 'Kräuter der Provence', 'Thymian, Rosmarin, Oregano', 'Fuchs'), product('2', 'Reis', 'Reis', 'Anders')]
+    setRules([{ id: 'a', manufacturer: 'Fuchs Gruppe', domain: null, rule: 'sortiment_glutenfrei', quote: 'Mischungen ohne Gluten-Zutat sind glutenfrei', source_url: null, confirmed_at: '2026-12-06', scope: 'Gewürzmischungen', scope_terms: null, exclude_terms: null, ingredient_kind: 'mischung', verdict: 'yes' }])
+    const r = await recheckAfterRules(before, 'Neue Regeln von Fuchs Gruppe', { maker: { manufacturer: 'Fuchs Gruppe' }, mailId: 'm1', summary: '• Gewürzmischungen: glutenfrei' })
+    expect(r.changes.map((c) => [c.change.product_id, c.change.kind, c.change.new_status, c.change.mail_id])).toEqual([['1', 'aenderung', 'verified_gluten_free', 'm1']])
+  })
+  it('„Fuchs“ gehört zu „Fuchs Gruppe“', async () => {
+    const { isMakerProduct } = await import('./rules')
+    expect(isMakerProduct({ manufacturer: 'Fuchs Gruppe' }, { brand: 'Fuchs' })).toBe(true)
+    expect(isMakerProduct({ manufacturer: 'Fuchs Gruppe' }, { brand: 'Dr. Oetker' })).toBe(false)
+  })
+  it('Produkt ohne Änderung, aber vom Hersteller: zum Prüfen markiert', async () => {
+    const { recheckAfterRules } = await import('./statusChanges')
+    setRules([])
+    const before = [product('1', 'Kräuter', 'Thymian', 'Fuchs')] // keine Mischung nach Regel (1 Zutat) → bleibt unbekannt
+    setRules([{ id: 'a', manufacturer: 'Fuchs', domain: null, rule: 'sortiment_glutenfrei', quote: 'x', source_url: null, confirmed_at: '2026-12-06', scope: 'Gewürzmischungen', scope_terms: null, exclude_terms: null, ingredient_kind: 'mischung', verdict: 'yes' }])
+    const r = await recheckAfterRules(before, 'Neue Regeln', { maker: { manufacturer: 'Fuchs' }, summary: 's' })
+    expect(r.changes.map((c) => c.change.kind)).toEqual(['pruefen'])
+  })
+})

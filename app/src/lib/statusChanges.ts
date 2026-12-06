@@ -1,4 +1,5 @@
 import { STATUS_META } from './classify'
+import { isMakerProduct } from './rules'
 import { repository, withStatus } from './repository'
 import { supabase } from './supabase'
 import type { GlutenStatus, Product } from '../types'
@@ -13,6 +14,12 @@ export interface StatusChange {
   new_pending: boolean
   reason: string
   created_at: string
+  /** aenderung: Einstufung hat sich geändert · pruefen: Produkt des Herstellers, Admin soll die neuen Regeln prüfen */
+  kind?: 'aenderung' | 'pruefen'
+  /** Mail, aus der die Regeln stammen */
+  mail_id?: string | null
+  /** Zusammenfassung der Regeln */
+  summary?: string | null
 }
 
 export const statusLabel = (s: GlutenStatus, pending = false) => (pending && s === 'unknown' ? 'Überprüfung ausstehend' : STATUS_META[s].short)
@@ -45,9 +52,38 @@ export function changesAfterRules(before: Product[], reason: string): { product:
   return out
 }
 
-/** Nach neuen Regeln: alle Produkte neu prüfen, geänderte speichern und für Admins kennzeichnen. */
-export async function recheckAfterRules(before: Product[], reason: string): Promise<{ checked: number; changes: { product: Product; change: StatusChange }[] }> {
-  const changes = changesAfterRules(before, reason)
+export interface RecheckOptions {
+  /** Hersteller der neuen Regeln: alle seine Produkte werden für Admins zum Prüfen markiert (auch ohne Änderung) */
+  maker?: { manufacturer: string; domain?: string | null }
+  mailId?: string | null
+  summary?: string | null
+}
+
+/**
+ * Nach neuen Regeln: alle Produkte neu prüfen, geänderte speichern und für Admins kennzeichnen. Mit `maker` werden außerdem
+ * alle Produkte dieses Herstellers mit Hinweis (Mail und Zusammenfassung der Regeln) zum Prüfen markiert.
+ */
+export async function recheckAfterRules(
+  before: Product[],
+  reason: string,
+  opts: RecheckOptions = {},
+): Promise<{ checked: number; changes: { product: Product; change: StatusChange }[] }> {
+  const changes: { product: Product; change: StatusChange }[] = changesAfterRules(before, reason).map((c) => ({ ...c, change: { ...c.change, kind: 'aenderung' as const } }))
+  const seen = new Set(changes.map((c) => c.product.id))
+  if (opts.maker) {
+    for (const p of before) {
+      if (seen.has(p.id) || !isMakerProduct(opts.maker, p)) continue
+      const now = withStatus(p)
+      changes.push({
+        product: now,
+        change: { product_id: p.id, old_status: p.status, new_status: now.status, old_pending: p.pending_release === true, new_pending: now.pending_release === true, reason, created_at: new Date().toISOString(), kind: 'pruefen' },
+      })
+    }
+  }
+  for (const c of changes) {
+    c.change.mail_id = opts.mailId ?? null
+    c.change.summary = opts.summary ?? null
+  }
   if (!supabase) {
     try {
       localStorage.setItem(DEMO_KEY, JSON.stringify([...changes.map((c) => ({ ...c.change, seen_at: null })), ...demo()]))
@@ -57,20 +93,23 @@ export async function recheckAfterRules(before: Product[], reason: string): Prom
     return { checked: before.length, changes }
   }
   for (const { product, change } of changes) {
-    await supabase.from('products').update({ status: product.status, status_reasons: product.status_reasons }).eq('id', product.id)
-    await supabase.from('product_status_changes').insert({
+    if (change.kind === 'aenderung')
+      await supabase.from('products').update({ status: product.status, status_reasons: product.status_reasons }).eq('id', product.id)
+    const row = {
       product_id: change.product_id,
       old_status: change.old_status,
       new_status: change.new_status,
       old_pending: change.old_pending,
       new_pending: change.new_pending,
       reason: change.reason,
-    })
+    }
+    const full = await supabase.from('product_status_changes').insert({ ...row, kind: change.kind, mail_id: change.mail_id, summary: change.summary })
+    // Datenbank noch ohne die neuen Spalten (Migration 20261218): ohne Mail und Zusammenfassung speichern
+    if (full.error) await supabase.from('product_status_changes').insert(row)
   }
   return { checked: before.length, changes }
 }
 
-/** Eine Regel ändern (anlegen, ändern, löschen) und danach alle Produkte neu bewerten. */
 export async function recheckAround(reason: string, action: () => Promise<void>): ReturnType<typeof recheckAfterRules> {
   const before = await allProductsForRecheck()
   await action()
@@ -90,7 +129,7 @@ export async function listUnseenChanges(): Promise<Map<string, StatusChange>> {
   }
   const { data, error } = await supabase
     .from('product_status_changes')
-    .select('product_id, old_status, new_status, old_pending, new_pending, reason, created_at')
+    .select('*')
     .is('seen_at', null)
     .order('created_at', { ascending: false })
     .limit(500)

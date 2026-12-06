@@ -372,7 +372,23 @@ export function EmailImport({
         if (strict) throw e
       }
     }
-    if (saved > 0) setRecheck(await recheckAfterRules(before, `Neue Regel von ${company.trim()}`))
+    if (saved > 0) {
+      // Zusammenfassung der Regeln: erscheint bei allen Produkten des Herstellers als Hinweis für Admins
+      const kindText = (k: ScopeRow['kind']) => (k === 'mono' ? ' · nur Produkte mit einer Zutat' : k === 'mischung' ? ' · nur Mischungen' : '')
+      const summary = list
+        .map(
+          (sc) =>
+            `• ${sc.label || 'Regel'}: ${sc.verdict === 'yes' ? 'glutenfrei (nur ohne glutenhaltige Zutat)' : 'NICHT glutenfrei (Spuren möglich / keine Zusage)'}${kindText(sc.kind)}${terms(sc.include).length ? ` · Wörter im Namen: ${terms(sc.include).join(', ')}` : ''}${terms(sc.exclude).length ? ` · Ausnahmen: ${terms(sc.exclude).join(', ')}` : ''}`,
+        )
+        .join('\n')
+      setRecheck(
+        await recheckAfterRules(before, `Neue Regeln von ${company.trim()}`, {
+          maker: { manufacturer: company.trim(), domain: dom },
+          mailId: fromInbox?.id ?? null,
+          summary,
+        }),
+      )
+    }
     return saved
   }
 
@@ -539,8 +555,9 @@ export function EmailImport({
         <div className="card stack" role="status" data-section="recheck">
           <h3>Alle Produkte neu geprüft</h3>
           <p>
-            {recheck.checked} {recheck.checked === 1 ? 'Produkt' : 'Produkte'} geprüft, bei <strong>{recheck.changes.length}</strong> hat sich die Einstufung geändert.
-            {recheck.changes.length > 0 ? ' Sie sind in der Datenbank für Admins gekennzeichnet, bis ihr sie angesehen habt.' : ''}
+            {recheck.checked} {recheck.checked === 1 ? 'Produkt' : 'Produkte'} geprüft. <strong>{recheck.changes.length}</strong>{' '}
+            {recheck.changes.length === 1 ? 'Produkt' : 'Produkte'} {recheck.changes.length === 1 ? 'ist' : 'sind'} für Admins zum Prüfen markiert (alle Produkte des Herstellers und alle mit geänderter Einstufung), bei{' '}
+            <strong>{recheck.changes.filter((c) => c.change.kind === 'aenderung').length}</strong> hat sich die Einstufung geändert. Jedes trägt einen Hinweis mit dieser Mail und der Zusammenfassung der Regeln.
           </p>
           {recheck.changes.length > 0 && (
             <ul className="inbox-list">
@@ -550,7 +567,9 @@ export function EmailImport({
                     <span className="inbox-text">
                       <strong>{[product.name, product.brand].filter(Boolean).join(' · ') || 'Produkt'}</strong>
                       <small>
-                        {statusLabel(change.old_status, change.old_pending)} → {statusLabel(change.new_status, change.new_pending)}
+                        {change.kind === 'pruefen'
+                          ? `Einstufung unverändert: ${statusLabel(change.new_status, change.new_pending)} – bitte prüfen`
+                          : `${statusLabel(change.old_status, change.old_pending)} → ${statusLabel(change.new_status, change.new_pending)}`}
                       </small>
                     </span>
                     <span aria-hidden="true">›</span>
