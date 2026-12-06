@@ -103,7 +103,7 @@ Dann gilt **1a**, sofern keine glutenhaltige Zutat enthalten ist (sonst Stufe 4)
 gilt **4b** („Hersteller nennt dieses Produkt als Ausnahme“); eine eigene Bestätigung oder ein Logo für genau dieses
 Produkt geht vor. Ohne Zutatenliste kann bei `mono`/`mischung` keine Regel greifen.
 
-**Neubewertung:** Sobald Regeln gespeichert werden, werden **alle Produkte** in der Datenbank neu bewertet. Ändert sich die
+**Neubewertung:** Sobald Regeln gespeichert, geändert oder gelöscht werden, werden **alle Produkte** in der Datenbank neu bewertet. Bei Regeln aus einer Mail werden außerdem **alle Produkte dieses Herstellers** (Marke oder Domain passt, auch „Fuchs“ zu „Fuchs Gruppe“) für Admins **zum Prüfen markiert**, auch wenn sich ihre Einstufung nicht ändert: mit Hinweis auf die Mail, einer Zusammenfassung der Regeln und der Angabe, welche Regel für das Produkt gilt oder warum nicht (z. B. „keine Zutatenliste“). Ändert sich die
 Einstufung eines Produkts, wird das für Admins gekennzeichnet („Einstufung geändert“ in der Datenbank-Liste, Karte mit
 „alt → neu“ und Grund auf der Produktseite), bis ein Admin das Produkt angesehen hat. Nach dem Speichern der Regeln zeigt die
 E-Mail-Seite die Liste der geänderten Produkte.
@@ -114,5 +114,5 @@ E-Mail-Seite die Liste der geänderten Produkte.
   Die alten Werte `unverified_gluten_free` und `may_contain_gluten` gibt es nicht mehr.
 - Datenbank: Migration `supabase/migrations/20261213000000_regelwerk_stufen.sql` (neuer Enum-Wert, Spalten
   `released_at`/`released_by` mit Trigger, Spalten `scope`/`scope_terms` an `manufacturer_rules`).
-- Regeln mit Ausnahmen und Mono/Mischung: `20261215000000_regeln_ausnahmen.sql`; Aussage glutenfrei/nicht glutenfrei: `20261216000000_regel_aussage.sql`; Kennzeichnung geänderter Einstufungen: `20261217000000_status_changes.sql`.
+- Regeln mit Ausnahmen und Mono/Mischung: `20261215000000_regeln_ausnahmen.sql`; Aussage glutenfrei/nicht glutenfrei: `20261216000000_regel_aussage.sql`; Kennzeichnung geänderter Einstufungen: `20261217000000_status_changes.sql`; Mail und Zusammenfassung am Hinweis: `20261218000000_status_changes_mail.sql`.
 - Weiter nötig: `20261210000000` bis `20261212000000` und `20261214000000` (Coins, Sortiment-Regeln, Fundstellen, alle Mails).

@@ -1,5 +1,6 @@
 import { track } from '../lib/track'
-import { addRule, deleteRule, ruleFor, rangeRuleFor, rulesFor, useRulesVersion } from '../lib/rules'
+import { addRule, deleteRule, ruleDiagnostics, ruleFor, rangeRuleFor, rulesFor, useRulesVersion } from '../lib/rules'
+import { supabase } from '../lib/supabase'
 import { rejectConfirmation } from '../lib/approvals'
 import { decideFindings, undecidedFinding } from '../lib/findings'
 import { hostOf } from '../lib/contact'
@@ -149,11 +150,28 @@ export function ProductDetail({
 
       {isAdmin && change && (
         <div className="card stack review-card" role="status">
-          <h3>Einstufung geändert</h3>
+          <h3>{change.kind === 'pruefen' ? 'Neue Regeln des Herstellers: bitte prüfen' : 'Einstufung geändert'}</h3>
           <p>
-            <strong>{statusLabel(change.old_status, change.old_pending)}</strong> → <strong>{statusLabel(change.new_status, change.new_pending)}</strong>
+            {change.kind === 'pruefen' ? (
+              <>
+                Einstufung unverändert: <strong>{statusLabel(change.new_status, change.new_pending)}</strong>
+              </>
+            ) : (
+              <>
+                <strong>{statusLabel(change.old_status, change.old_pending)}</strong> → <strong>{statusLabel(change.new_status, change.new_pending)}</strong>
+              </>
+            )}
           </p>
-          <p className="small">Grund: {change.reason}. Prüfe, ob die neue Einstufung stimmt. Der Hinweis ist danach überall weg.</p>
+          <p className="small">Grund: {change.reason}.</p>
+          {change.summary && (
+            <div className="notice-box stack">
+              <strong>Regeln aus der Mail</strong>
+              <span style={{ whiteSpace: 'pre-line' }}>{change.summary}</span>
+            </div>
+          )}
+          <ChangeMail mailId={change.mail_id ?? null} />
+          <RuleChecks product={product} />
+          <p className="small">Prüfe, ob die Einstufung stimmt. Der Hinweis ist danach überall weg.</p>
         </div>
       )}
 
@@ -822,6 +840,46 @@ function WebsiteFindingCard({ product, onChange }: { product: Product; onChange:
         </button>
       </div>
       {error && <p className="error">{error}</p>}
+    </div>
+  )
+}
+
+/** Die Mail, aus der die Regeln stammen (nur Admins sehen den Posteingang). */
+function ChangeMail({ mailId }: { mailId: string | null }) {
+  const [mail, setMail] = useState<{ subject: string | null; received_at: string; body: string } | null>(null)
+  useEffect(() => {
+    if (!mailId || !supabase) return
+    void supabase
+      .from('inbound_emails')
+      .select('subject, received_at, body')
+      .eq('id', mailId)
+      .maybeSingle()
+      .then(({ data }) => setMail((data as typeof mail) ?? null))
+  }, [mailId])
+  if (!mail) return null
+  return (
+    <details className="details-card">
+      <summary>Mail ansehen: {mail.subject ?? '(ohne Betreff)'} · {formatDate(mail.received_at.slice(0, 10))}</summary>
+      <pre className="mail-text">{mail.body}</pre>
+    </details>
+  )
+}
+
+/** Welche Regeln des Herstellers gelten für dieses Produkt, und warum (nicht)? */
+function RuleChecks({ product }: { product: Product }) {
+  useRulesVersion()
+  const checks = ruleDiagnostics(product)
+  if (checks.length === 0) return null
+  return (
+    <div className="stack">
+      <strong>Welche Regel gilt für dieses Produkt?</strong>
+      <ul>
+        {checks.map((c, i) => (
+          <li key={i}>
+            <strong>{c.label}</strong> ({c.verdict === 'yes' ? 'glutenfrei' : 'nicht glutenfrei'}): {c.applies ? 'gilt' : 'gilt nicht'} – {c.why}
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

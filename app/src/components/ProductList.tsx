@@ -200,7 +200,7 @@ export function ProductList({ onOpen, isAdmin = false }: { onOpen: (p: Product) 
                       <strong>
                         {isAdmin && p.reviewed_at === null && <span className="new-tag">Neu</span>}
                         {isAdmin && noteIds.has(p.id) && <span className="new-tag note">Anmerkung</span>}
-                        {isAdmin && changes.has(p.id) && <span className="new-tag change">Einstufung geändert</span>}
+                        {isAdmin && changes.has(p.id) && <span className="new-tag change">{changes.get(p.id)?.kind === 'pruefen' ? 'Neue Regeln: prüfen' : 'Einstufung geändert'}</span>}
                         {name}
                       </strong>
                       {brand && <span className="product-row-brand">{brand}</span>}
