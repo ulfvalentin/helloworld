@@ -329,3 +329,13 @@ describe('brandDenials', () => {
     expect(brandDenials('Andere Marke: kein Gluten garantiert.', 'mms')).toEqual([])
   })
 })
+
+describe('brandDenials – echte FAQ von M&M\'S', () => {
+  it('erkennt „… lassen sich mögliche Spuren von Gluten … nicht ausschließen“', async () => {
+    const { brandDenials } = await import('./product-info')
+    const faq = "Enthalten die M&M'S Gluten?\nDie Rezepturen unserer M&M´S sind von der Zutatenkonzeption her glutenfrei, allerdings lassen sich mögliche Spuren von Gluten durch Weizenstärke und Glukose-Gerstensirup nicht ausschließen."
+    const r = brandDenials(faq, 'mms')
+    expect(r).toHaveLength(1)
+    expect(r[0]).toMatch(/Spuren von Gluten.*nicht ausschließen/)
+  })
+})

@@ -224,10 +224,11 @@ export function extractGlutenStatements(text: string): string[] {
     let s = sentence.trim()
     const at = s.search(/gluten/i)
     if (at < 0) continue
-    if (s.length > 110) {
-      // Lange oder zusammengeschobene Seitenelemente: nur den Ausschnitt um „Gluten“ behalten
-      const from = Math.max(0, at - 45)
-      s = s.slice(from, at + 60)
+    // Ganze Sätze bis 320 Zeichen bleiben erhalten: Einschränkungen stehen oft am Ende („…, allerdings lassen sich Spuren nicht ausschließen“)
+    if (s.length > 320) {
+      // Sehr lange oder zusammengeschobene Seitenelemente: nur den Ausschnitt um „Gluten“ behalten
+      const from = Math.max(0, at - 60)
+      s = s.slice(from, at + 200)
       if (from > 0) s = s.replace(/^\S*\s/, '')
       s = s.replace(/\s\S*$/, '')
     }
@@ -268,7 +269,11 @@ export function brandDenials(text: string, brand: string): string[] {
     if (!/gluten/i.test(line)) return
     const around = normalize(lines.slice(Math.max(0, i - 3), i + 1).join(' ')).replace(/[^a-z0-9]/g, '')
     if (!around.includes(brand)) return
-    for (const st of extractGlutenStatements(line)) if (DENIAL.test(st) && !/kein\w*\s+gluten\s+(?:enth|verwend|zutat)/i.test(st)) out.push(st)
+    // ganze Sätze prüfen (nicht den gekürzten Ausschnitt), damit eine Einschränkung am Satzende nicht verloren geht
+    for (const sentence of line.split(/(?<=[.!?])\s+/)) {
+      const st = sentence.replace(/\s+/g, ' ').trim()
+      if (/gluten/i.test(st) && DENIAL.test(st) && !/kein\w*\s+gluten\s+(?:enth|verwend|zutat)/i.test(st)) out.push(st.length > 320 ? st.slice(0, 320).replace(/\s\S*$/, '') : st)
+    }
   })
   return out
 }
