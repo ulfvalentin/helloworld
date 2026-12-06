@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { metaFor, type Classification } from '../lib/classify'
+import { LinkedText } from './LinkedText'
 import { XIcon } from './icons'
 import { StatusIcon } from './statusIcons'
 
@@ -52,7 +53,7 @@ export function Verdict({
         <ul>
           {result.explanation.filter((item) => !/^Für „Sicher glutenfrei“/.test(item.text)).map((item, i) => (
             <li key={i}>
-              <span>{germanDates(item.text)}</span>
+              <span><LinkedText text={germanDates(item.text)} /></span>
               {item.words && item.words.length > 0 && (
                 <span className="found-words">
                   {item.words.map((w) => (
