@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { classify } from './classify'
+import { ingredientCount, rulesFor, setRules } from './rules'
 
 const now = new Date('2026-12-01T00:00:00Z')
 const conf = (approved_at: string | null | undefined, confirms = true) => ({ confirmed_at: '2026-11-20', confirms_gluten_free: confirms, approved_at })
@@ -58,5 +59,36 @@ describe('Hersteller-Regel „Spuren werden immer ausgewiesen“', () => {
   })
   it('unsicher gelesene Zutaten bleiben unbekannt', () => {
     expect(classify({ ingredientsText: 'Reis', ingredientsReliable: false, manufacturerRule: rule, now }).status).toBe('unknown')
+  })
+})
+
+describe('Sortiment-Regeln mit Gruppen und Ausnahmen (Beispiel Fuchs)', () => {
+  const base = { id: 'x', domain: 'fuchs.de', quote: 'Alle Monogewürze sind glutenfrei, außer Röstzwiebeln.', source_url: null, confirmed_at: '2026-11-20', scope: null, scope_terms: null }
+  const mono = { ...base, id: 'm', manufacturer: 'Fuchs', rule: 'sortiment_glutenfrei' as const, ingredient_kind: 'mono' as const, exclude_terms: ['Röstzwiebeln'], scope: 'Monogewürze' }
+  const mix = { ...base, id: 'g', manufacturer: 'Fuchs', rule: 'sortiment_glutenfrei' as const, ingredient_kind: 'mischung' as const, exclude_terms: null, scope: 'Gewürzmischungen' }
+  const p = (name: string, ingredients: string) => ({ name, brand: 'Fuchs', ingredients_text: ingredients })
+  const status = (name: string, ingredients: string) => classify({ ingredientsText: ingredients, ...rulesFor(p(name, ingredients)), checkedAt: '2026-12-01', now })
+  beforeEach(() => setRules([mono, mix]))
+  afterEach(() => setRules([]))
+
+  it('zählt Zutaten', () => {
+    expect(ingredientCount('Zutaten: Pfeffer')).toBe(1)
+    expect(ingredientCount('Salz, Paprika (süß, geräuchert), Knoblauch.')).toBe(3)
+    expect(ingredientCount(null)).toBe(0)
+  })
+  it('Monogewürz ohne Ausnahme: sicher glutenfrei (1a)', () => {
+    expect(status('Pfeffer schwarz', 'Pfeffer').status).toBe('verified_gluten_free')
+  })
+  it('Monogewürz auf der Ausnahmeliste: Gluten (4b)', () => {
+    const r = status('Röstzwiebeln', 'Zwiebeln')
+    expect(r.status).toBe('contains_gluten')
+    expect(r.reasons.join(' ')).toMatch(/Ausnahme/)
+  })
+  it('Gewürzmischung ohne Gluten-Zutat: sicher glutenfrei, mit Gluten-Zutat: Gluten', () => {
+    expect(status('Grillgewürz', 'Salz, Paprika, Knoblauch').status).toBe('verified_gluten_free')
+    expect(status('Hähnchengewürz', 'Salz, Weizenmehl, Paprika').status).toBe('contains_gluten')
+  })
+  it('anderer Hersteller: keine Regel', () => {
+    expect(classify({ ingredientsText: 'Pfeffer', ...rulesFor({ name: 'Pfeffer', brand: 'Anders', ingredients_text: 'Pfeffer' }), now }).status).toBe('unknown')
   })
 })

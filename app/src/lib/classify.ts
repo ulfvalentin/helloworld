@@ -23,6 +23,8 @@ export interface ClassificationInput {
    * Zählt wie eine Herstellerbestätigung (6 Monate ab `confirmed_at`); eine Absage zu diesem Produkt geht vor.
    */
   manufacturerRange?: { manufacturer: string; quote?: string | null; confirmed_at: string; /** Produktreihe, falls nicht das ganze Sortiment */ scope?: string | null } | null
+  /** Das Produkt steht auf der Ausnahmeliste einer Sortiment-Regel des Herstellers (dort ausdrücklich nicht zugesichert) */
+  manufacturerExclusion?: { manufacturer: string; term: string; quote?: string | null } | null
   /** Tag der letzten Prüfung (YYYY-MM-DD): Beginn der 6 Monate für Logo (1b) und automatische Funde (1c, 1d) */
   checkedAt?: string | null
   /** Freigabe durch einen Admin (1c, 1d): `null` = steht aus, fehlt = Datenbank ohne Freigabe-Spalte (gilt als freigegeben) */
@@ -291,13 +293,20 @@ export function classify(input: ClassificationInput): Classification {
     return done('contains_gluten')
   }
 
+  // Stufe 4b: Der Hersteller nimmt dieses Produkt von seiner Sortiment-Aussage aus (eigene Bestätigung oder Logo gehen vor)
+  if (input.manufacturerExclusion && !certifiedValid && !confV?.valid) {
+    const ex = input.manufacturerExclusion
+    add(`${ex.manufacturer} nennt dieses Produkt („${ex.term}“) als Ausnahme: Glutenfreiheit wird dafür nicht zugesichert.`)
+    return done('contains_gluten')
+  }
+
   // Stufe 1a / 1b: Bestätigung des Herstellers oder Zertifizierungslogo
   if (valid1ab) {
     if (certifiedValid) add('Zertifizierungslogo (durchgestrichene Ähre) auf der Verpackung bestätigt.')
     if (confV?.valid && latest) add(`Hersteller hat am ${latest.confirmed_at} Glutenfreiheit bestätigt (gültig bis ${formatDate(confV.until)}).`)
     if (!confV?.valid && rangeV?.valid && range)
       add(
-        `${range.manufacturer} hat am ${range.confirmed_at} Glutenfreiheit für ${range.scope ? `dieses Sortiment (${range.scope})` : 'das ganze Sortiment'} bestätigt (gültig bis ${formatDate(rangeV.until)})${range.quote ? `: „${range.quote}“` : '.'}`,
+        `${range.manufacturer} hat am ${range.confirmed_at} Glutenfreiheit für ${range.scope ? `„${range.scope}“` : 'das ganze Sortiment'} bestätigt (gültig bis ${formatDate(rangeV.until)})${range.quote ? `: „${range.quote}“` : '.'}`,
       )
     return done('verified_gluten_free', { validUntil: untilOf(confV, rangeV, certifiedValid ? checkedV : null) ?? untilOf(checkedV) })
   }

@@ -16,6 +16,19 @@ export interface EmailProduct {
   quote: string
 }
 
+/** Eine Regel der Firma: für welche Produkte gilt „glutenfrei“, mit welchen Ausnahmen. */
+export interface EmailScope {
+  /** kurze Bezeichnung, z. B. „Monogewürze“ */
+  label: string
+  /** alle: jedes Produkt (der Reihe) · mono: nur Produkte mit einer einzigen Zutat · mischung: nur Mischungen (mehrere Zutaten) */
+  kind: 'alle' | 'mono' | 'mischung'
+  /** Wörter im Produktnamen, an denen man diese Produkte erkennt; leer = nicht eingeschränkt */
+  include_terms: string[]
+  /** Produkte (Namen oder Wörter), für die die Firma Glutenfreiheit NICHT zusichert (Ausnahmen) */
+  exclude_terms: string[]
+  quote: string
+}
+
 export interface EmailReading {
   manufacturer: string
   contact_name: string
@@ -29,8 +42,8 @@ export interface EmailReading {
   applies_to_all: boolean
   /** wörtlicher Satz dazu, sonst leer */
   scope_quote: string
-  /** Stichwörter der Produktreihe, falls die Aussage nur für einen Teil des Sortiments gilt; sonst leer */
-  scope_terms: string[]
+  /** Aussagen der Firma für Teile ihres Sortiments (Regeln), sonst leer */
+  scopes: EmailScope[]
   products: EmailProduct[]
 }
 
@@ -50,10 +63,21 @@ export const SCHEMA = {
       description: 'true, wenn die Firma eine Aussage über ihr gesamtes Sortiment oder alle Produkte einer Marke/Reihe macht',
     },
     scope_quote: { type: 'string', description: 'Wörtlicher Satz zur Aussage über das ganze Sortiment oder die Produktreihe; sonst leer' },
-    scope_terms: {
+    scopes: {
       type: 'array',
-      items: { type: 'string' },
-      description: 'Gilt die Aussage nur für eine Produktreihe oder einen Teil des Sortiments: Wörter, die in den Produktnamen dieser Reihe vorkommen (z. B. "Bio", "Gewürzmischungen"). Leer, wenn die Aussage das ganze Sortiment betrifft.',
+      description:
+        'Regeln, die die Firma für Teile ihres Sortiments nennt. Eine Regel je Gruppe (z. B. Monogewürze, Gewürzmischungen). Leer, wenn die Firma nur einzelne Produkte nennt oder keine Gruppe.',
+      items: {
+        type: 'object',
+        properties: {
+          label: { type: 'string', description: 'kurze Bezeichnung der Gruppe, z. B. "Monogewürze"' },
+          kind: { type: 'string', enum: ['alle', 'mono', 'mischung'], description: 'mono: nur Produkte mit einer einzigen Zutat; mischung: nur Mischungen; alle: jedes Produkt der Gruppe' },
+          include_terms: { type: 'array', items: { type: 'string' }, description: 'Wörter im Produktnamen, an denen man Produkte der Gruppe erkennt; leer, wenn die Gruppe nicht über Namen einzugrenzen ist' },
+          exclude_terms: { type: 'array', items: { type: 'string' }, description: 'Ausnahmen: Produkte oder Namensteile, für die die Firma Glutenfreiheit NICHT zusichert (so genau wie in der Mail)' },
+          quote: { type: 'string', description: 'Wörtlicher Satz der Firma zu dieser Gruppe' },
+        },
+        required: ['label', 'kind', 'include_terms', 'exclude_terms', 'quote'],
+      },
     },
     products: {
       type: 'array',
@@ -72,7 +96,7 @@ export const SCHEMA = {
       },
     },
   },
-  required: ['manufacturer', 'contact_name', 'contact_role', 'contact_email', 'phone', 'website', 'date', 'applies_to_all', 'scope_quote', 'scope_terms', 'products'],
+  required: ['manufacturer', 'contact_name', 'contact_role', 'contact_email', 'phone', 'website', 'date', 'applies_to_all', 'scope_quote', 'scopes', 'products'],
 }
 
 const SYSTEM = `Du liest E-Mails, in denen Hersteller oder Händler Fragen zu Gluten in ihren Lebensmitteln beantworten.
@@ -84,8 +108,10 @@ Für jedes Produkt, über das die Firma etwas zu Gluten sagt:
 Gilt eine Aussage für eine ganze Produktreihe mit einzeln genannten Sorten, nimm jede Sorte als eigenes Produkt.
 Sagt die Firma etwas über ihr ganzes Sortiment (z. B. „alle unsere Produkte sind glutenfrei“), setze applies_to_all und
 zitiere den Satz in scope_quote; einzeln genannte Produkte trotzdem in products aufführen.
-applies_to_all setzen, wenn die Firma für das ganze Sortiment oder für eine ganze Produktreihe ausdrücklich Glutenfreiheit zusichert.
-Gilt die Zusage nur für eine Produktreihe (nicht für alles), nenne in scope_terms die Wörter, an denen man Produkte dieser Reihe im Namen erkennt. Nennt sie nur
+applies_to_all setzen, wenn die Firma für das ganze Sortiment oder für ganze Produktgruppen ausdrücklich Glutenfreiheit zusichert.
+Verwandle die Aussagen der Firma in Regeln (scopes), eine je Produktgruppe. Beispiel: „Alle Monogewürze sind glutenfrei, außer X und Y;
+Gewürzmischungen sind glutenfrei, wenn sie keine glutenhaltigen Zutaten enthalten“ ergibt zwei Regeln: Monogewürze (kind mono, exclude_terms X, Y)
+und Gewürzmischungen (kind mischung). Ausnahmen gehören in exclude_terms der Regel, nicht in eine eigene Regel. Nennt sie nur
 einzelne Produkte (etwa mit Barcode oder Artikelnummer) als glutenfrei, ist applies_to_all false, und alle anderen
 Produkte sind NICHT bestätigt. Barcode (EAN) und Artikelnummer genau so übernehmen, wie sie in der Mail stehen.
 Erfinde nichts: Felder, die nicht in der Mail stehen, bleiben leer. Zitate wörtlich übernehmen.`
