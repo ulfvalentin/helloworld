@@ -19,6 +19,8 @@ export interface MailScope {
   kind: 'alle' | 'mono' | 'mischung'
   includeTerms: string[]
   excludeTerms: string[]
+  /** Bedingung des Herstellers in Worten (nur zur Anzeige) */
+  condition: string
   quote: string | null
 }
 
@@ -57,7 +59,7 @@ export interface AiReading {
   date: string
   applies_to_all?: boolean
   scope_quote?: string
-  scopes?: { label: string; kind: 'alle' | 'mono' | 'mischung'; include_terms: string[]; exclude_terms: string[]; quote: string }[]
+  scopes?: { label: string; kind: 'alle' | 'mono' | 'mischung'; include_terms: string[]; exclude_terms: string[]; condition?: string; quote: string }[]
   products: { name: string; brand: string; barcode: string; article_number?: string; verdict: Verdict; quote: string }[]
 }
 
@@ -91,6 +93,17 @@ export function mergeAnalysis(parsed: ParsedEmail, ai: AiReading | null, aiError
     parsed.product || parsed.barcode
       ? [{ name: clean(parsed.product), brand: manufacturer, barcode: parsed.barcode ?? '', verdict: parsed.verdict, quote: parsed.quote }]
       : []
+  // Regeln des Herstellers für Gruppen seines Sortiments – auch wenn er nur Bedingungen nennt („nicht alles ist glutenfrei“)
+  const scopes: MailScope[] = (ai?.scopes ?? [])
+    .map((s) => ({
+      label: clean(s.label) || 'Sortiment',
+      kind: s.kind === 'mono' || s.kind === 'mischung' ? s.kind : ('alle' as const),
+      includeTerms: (s.include_terms ?? []).map(clean).filter(Boolean),
+      excludeTerms: (s.exclude_terms ?? []).map(clean).filter(Boolean),
+      condition: clean(s.condition),
+      quote: clean(s.quote) || null,
+    }))
+    .filter((s) => s.quote || s.includeTerms.length || s.excludeTerms.length || s.condition)
   const contactEmail = clean(ai?.contact_email) || clean(parsed.contactEmail ?? parsed.fromEmail)
   return {
     parsed,
@@ -98,22 +111,19 @@ export function mergeAnalysis(parsed: ParsedEmail, ai: AiReading | null, aiError
     contactName: clean(ai?.contact_name) || clean(parsed.contactName ?? parsed.fromName),
     contactEmail,
     domain: contactDomain(contactEmail, website) ?? contactDomain(parsed.fromEmail, null),
-    scopes: ai?.applies_to_all
-      ? (ai.scopes ?? []).map((s) => ({
-          label: clean(s.label) || 'Sortiment',
-          kind: s.kind === 'mono' || s.kind === 'mischung' ? s.kind : ('alle' as const),
-          includeTerms: (s.include_terms ?? []).map(clean).filter(Boolean),
-          excludeTerms: (s.exclude_terms ?? []).map(clean).filter(Boolean),
-          quote: clean(s.quote) || null,
-        }))
-      : [],
-    wholeRange: ai?.applies_to_all ? clean(ai.scope_quote) || 'Die Aussage gilt für das gesamte Sortiment.' : null,
+    scopes: scopes,
+    wholeRange: ai?.applies_to_all
+      ? clean(ai.scope_quote) || 'Die Aussage gilt für das gesamte Sortiment.'
+      : scopes.length
+        ? [...new Set(scopes.map((s) => s.quote).filter(Boolean))].join(' ')
+        : null,
     contactExtra: [role, phone && `Tel. ${phone}`, website].filter(Boolean).join(' · '),
     website: website || null,
     date: validDate(ai?.date) ?? parsed.date,
-    products: aiProducts.length ? aiProducts : fallback,
+    // Nennt die Mail nur Regeln (Gruppen, Bedingungen), ist die Produktsuche im Text nicht gemeint
+    products: aiProducts.length ? aiProducts : scopes.length ? [] : fallback,
     source: aiProducts.length ? 'ki' : 'regeln',
-    aiError: aiProducts.length ? undefined : (aiError ?? (ai ? 'Die KI hat in der Mail keine Produkte gefunden.' : undefined)),
+    aiError: aiProducts.length || scopes.length ? undefined : (aiError ?? (ai ? 'Die KI hat in der Mail keine Produkte gefunden.' : undefined)),
   }
 }
 
