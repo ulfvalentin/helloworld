@@ -16,6 +16,7 @@ import { addNote, listNotes, markNoteDone, markNotesSeen, type ProductNote } fro
 import { markReviewed } from '../lib/review'
 import type { ManufacturerConfirmation, Product } from '../types'
 import { CheckIcon, ExternalLinkIcon, XIcon } from './icons'
+import { LinkedText } from './LinkedText'
 import { germanDates, Verdict } from './Verdict'
 import { siteLabel } from '../features/scan-page/ProductSummary'
 
@@ -198,7 +199,7 @@ export function ProductDetail({
                   </span>
                 )}
                 <ContactLine c={c} />
-                {c.note && <div className="small">{c.note}</div>}
+                {c.note && <div className="small"><LinkedText text={c.note} /></div>}
               </li>
             ))}
           </ul>

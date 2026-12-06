@@ -92,3 +92,15 @@ describe('Sortiment-Regeln mit Gruppen und Ausnahmen (Beispiel Fuchs)', () => {
     expect(classify({ ingredientsText: 'Pfeffer', ...rulesFor({ name: 'Pfeffer', brand: 'Anders', ingredients_text: 'Pfeffer' }), now }).status).toBe('unknown')
   })
 })
+
+describe('Quelle zum Nachprüfen', () => {
+  it('nennt die Fundstelle der Website-Aussage in der Begründung', () => {
+    const r = classify({
+      ingredientsText: 'Mais',
+      confirmations: [{ confirmed_at: '2026-11-20', confirms_gluten_free: true, contact: 'Hersteller-Website', note: 'Hersteller-Website https://www.beispiel.de/ueber-uns: „Es ist glutenfrei.“' }],
+      now,
+    })
+    expect(r.status).toBe('verified_gluten_free')
+    expect(r.reasons.join(' ')).toMatch(/Quelle: https:\/\/www\.beispiel\.de\/ueber-uns/)
+  })
+})
