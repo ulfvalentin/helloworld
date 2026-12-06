@@ -132,7 +132,8 @@ export function rulesFor(p: RuleTarget) {
   const range = rangeRuleFor(p)
   return {
     manufacturerRule: ruleFor(p),
-    manufacturerRange: range ? { manufacturer: range.manufacturer, quote: range.quote, confirmed_at: range.confirmed_at!, scope: range.scope } : null,
+    sourceUrl: p.source_url ?? null,
+    manufacturerRange: range ? { manufacturer: range.manufacturer, quote: range.quote, confirmed_at: range.confirmed_at!, scope: range.scope, source_url: range.source_url } : null,
     manufacturerExclusion: rangeExclusionFor(p),
   }
 }

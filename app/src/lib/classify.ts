@@ -12,17 +12,19 @@ export interface ClassificationInput {
   /** Zertifizierungslogo wurde (manuell) bestätigt */
   certifiedLabel?: boolean
   /** `approved_at: null` = wartet auf Freigabe durch einen Admin (zählt noch nicht als Bestätigung) */
-  confirmations?: { confirmed_at: string; confirms_gluten_free: boolean; approved_at?: string | null; note?: string | null; contact?: string | null }[]
+  confirmations?: { confirmed_at: string; confirms_gluten_free: boolean; approved_at?: string | null; note?: string | null; contact?: string | null; contact_name?: string | null; contact_email?: string | null; contact_domain?: string | null }[]
   /**
    * Freigegebene Hersteller-Regel „Spuren werden immer ausgewiesen“: Ohne glutenhaltige Zutaten und ohne
    * Spurenhinweis gilt das Produkt dann als „Sicher glutenfrei lt. Hersteller“.
    */
-  manufacturerRule?: { manufacturer: string; quote?: string | null } | null
+  manufacturerRule?: { manufacturer: string; quote?: string | null; source_url?: string | null } | null
+  /** Website des Produkts (Fundstelle, wenn eine Website-Aussage keine Adresse in der Notiz hat) */
+  sourceUrl?: string | null
   /**
    * Freigegebene Aussage des Herstellers für sein ganzes Sortiment („alle Produkte glutenfrei“).
    * Zählt wie eine Herstellerbestätigung (6 Monate ab `confirmed_at`); eine Absage zu diesem Produkt geht vor.
    */
-  manufacturerRange?: { manufacturer: string; quote?: string | null; confirmed_at: string; /** Produktreihe, falls nicht das ganze Sortiment */ scope?: string | null } | null
+  manufacturerRange?: { manufacturer: string; quote?: string | null; confirmed_at: string; /** Produktreihe, falls nicht das ganze Sortiment */ scope?: string | null; source_url?: string | null } | null
   /** Das Produkt steht auf der Ausnahmeliste einer Sortiment-Regel des Herstellers (dort ausdrücklich nicht zugesichert) */
   manufacturerExclusion?: { manufacturer: string; term: string; quote?: string | null } | null
   /** Tag der letzten Prüfung (YYYY-MM-DD): Beginn der 6 Monate für Logo (1b) und automatische Funde (1c, 1d) */
@@ -302,17 +304,22 @@ export function classify(input: ClassificationInput): Classification {
 
   // Stufe 1a / 1b: Bestätigung des Herstellers oder Zertifizierungslogo
   if (valid1ab) {
-    if (certifiedValid) add('Zertifizierungslogo (durchgestrichene Ähre) auf der Verpackung bestätigt.')
+    if (certifiedValid) add('Zertifizierungslogo (durchgestrichene Ähre) auf der Verpackung bestätigt. Quelle: Foto der Packung.')
     if (confV?.valid && latest) {
-      // Quelle zum Nachprüfen: bei Aussagen von Websites steht die Fundstelle in der Notiz
-      const source = /https?:\/\/[^\s„“"]+/.exec(latest.note ?? '')?.[0].replace(/[.,;:)]+$/, '')
-      add(
-        `${latest.contact === 'Hersteller-Website' ? 'Hersteller-Website' : 'Hersteller'} sagt seit ${latest.confirmed_at}: glutenfrei (gültig bis ${formatDate(confV.until)}).${source ? ` Quelle: ${source}` : ''}`,
-      )
+      // Quelle zum Nachprüfen: Fundstelle der Website-Aussage (steht in der Notiz) oder die Mail des Herstellers
+      const isSite = latest.contact === 'Hersteller-Website'
+      const url = /https?:\/\/[^\s„“"]+/.exec(latest.note ?? '')?.[0].replace(/[.,;:)]+$/, '') ?? (isSite ? input.sourceUrl : null)
+      const who = [latest.contact_name, latest.contact_email ?? latest.contact_domain].filter(Boolean).join(', ')
+      const source = url
+        ? `Quelle: ${url}`
+        : isSite
+          ? 'Quelle: Hersteller-Website (die Adresse der Fundstelle ist nicht gespeichert).'
+          : `Quelle: Antwort des Herstellers per E-Mail${who ? ` (${who})` : ''}${latest.note ? ` – ${latest.note}` : ''}.`
+      add(`${isSite ? 'Hersteller-Website' : 'Hersteller'} sagt seit ${latest.confirmed_at}: glutenfrei (gültig bis ${formatDate(confV.until)}). ${source}`)
     }
     if (!confV?.valid && rangeV?.valid && range)
       add(
-        `${range.manufacturer} hat am ${range.confirmed_at} Glutenfreiheit für ${range.scope ? `„${range.scope}“` : 'das ganze Sortiment'} bestätigt (gültig bis ${formatDate(rangeV.until)})${range.quote ? `: „${range.quote}“` : '.'}`,
+        `${range.manufacturer} hat am ${range.confirmed_at} Glutenfreiheit für ${range.scope ? `„${range.scope}“` : 'das ganze Sortiment'} bestätigt (gültig bis ${formatDate(rangeV.until)})${range.quote ? `: „${range.quote}“` : '.'} Quelle: ${range.source_url ?? 'Antwort des Herstellers per E-Mail'}.`,
       )
     return done('verified_gluten_free', { validUntil: untilOf(confV, rangeV, certifiedValid ? checkedV : null) ?? untilOf(checkedV) })
   }
@@ -355,7 +362,7 @@ export function classify(input: ClassificationInput): Classification {
     if (auto1c) add(`Spurenhinweis ohne Gluten: „${traces.join('; ')}“ (1c).`)
     else
       add(
-        `${input.manufacturerRule!.manufacturer} weist Spuren laut eigener Aussage immer aus${input.manufacturerRule!.quote ? `: „${input.manufacturerRule!.quote}“` : ''} – hier steht kein Spurenhinweis (1d).`,
+        `${input.manufacturerRule!.manufacturer} weist Spuren laut eigener Aussage immer aus${input.manufacturerRule!.quote ? `: „${input.manufacturerRule!.quote}“` : ''} – hier steht kein Spurenhinweis (1d).${input.manufacturerRule!.source_url ? ` Quelle: ${input.manufacturerRule!.source_url}` : ''}`,
       )
     if (!released) {
       add('Neues Produkt, Überprüfung ausstehend: Ein Admin gibt die Einstufung „Sicher glutenfrei“ noch frei.')
