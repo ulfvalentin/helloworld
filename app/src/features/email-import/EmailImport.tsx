@@ -307,7 +307,7 @@ export function EmailImport({
     setError(null)
     try {
       await markInbox(mail.id, 'verworfen')
-      setInbox((i) => i && { ...i, mails: i.mails.filter((m) => m.id !== mail.id) })
+      setInbox((i) => i && { ...i, mails: i.mails.map((m) => (m.id === mail.id ? { ...m, status: 'verworfen' } : m)) })
       onInboxChange?.()
       if (fromInbox?.id === mail.id) close()
     } catch (e) {
@@ -381,7 +381,7 @@ export function EmailImport({
       track('confirmation_saved', { products: chosen.length, confirmed: chosen.filter((r) => r.positive).length, source: fromInbox ? 'posteingang' : 'manuell', ki: analysis?.source === 'ki' })
       if (fromInbox) {
         await markInbox(fromInbox.id, 'erledigt').catch(() => undefined)
-        setInbox((i) => i && { ...i, mails: i.mails.filter((m) => m.id !== fromInbox.id) })
+        setInbox((i) => i && { ...i, mails: i.mails.map((m) => (m.id === fromInbox.id ? { ...m, status: 'erledigt' } : m)) })
         onInboxChange?.()
       }
       // Immer auch die Herstellerseite befragen: Zutaten und Produktfoto ergänzen, was dem Eintrag fehlt
@@ -474,21 +474,22 @@ export function EmailImport({
           ) : (
             <>
               <p className="small">
-                {inbox.mails.filter((m) => !m.opened_at).length > 0
-                  ? `${inbox.mails.filter((m) => !m.opened_at).length} neue ${inbox.mails.filter((m) => !m.opened_at).length === 1 ? 'Mail' : 'Mails'} – zum Öffnen antippen`
-                  : 'Zum Öffnen antippen'}
+                {inbox.mails.filter((m) => m.status === 'neu' && !m.opened_at).length > 0
+                  ? `${inbox.mails.filter((m) => m.status === 'neu' && !m.opened_at).length} neue ${inbox.mails.filter((m) => m.status === 'neu' && !m.opened_at).length === 1 ? 'Mail' : 'Mails'} – zum Öffnen antippen`
+                  : 'Alle eingegangenen Mails – zum Öffnen antippen'}
               </p>
               <ul className="inbox-list">
                 {inbox.mails.map((m) => (
                   <li key={m.id}>
-                    <button type="button" className={`inbox-row${m.opened_at ? '' : ' unread'}`} onClick={() => openMail(m)} disabled={reading || busy}>
-                      <span className={m.opened_at ? 'read-dot' : 'new-dot'} aria-label={m.opened_at ? 'gelesen' : 'neu'} />
+                    <button type="button" className={`inbox-row${m.opened_at || m.status !== 'neu' ? '' : ' unread'}`} onClick={() => openMail(m)} disabled={reading || busy}>
+                      <span className={m.opened_at || m.status !== 'neu' ? 'read-dot' : 'new-dot'} aria-label={m.opened_at || m.status !== 'neu' ? 'gelesen' : 'neu'} />
                       <span className="inbox-text">
                         <strong>{senderOf(m)}</strong>
                         <span className="inbox-subject">{cleanSubject(m.subject)}</span>
                         <small>
                           {formatDate(m.received_at)}
-                          {m.opened_at ? ' · angesehen' : ' · neu'}
+                          {m.status === 'erledigt' ? ' · übernommen' : m.status === 'verworfen' ? ' · verworfen' : m.opened_at ? ' · angesehen' : ' · neu'}
+                          {m.forwarded_by === null ? ' · Absender ohne Konto' : ''}
                           {m.attachments?.length ? ` · ${m.attachments.length} Anhang${m.attachments.length > 1 ? 'e' : ''}` : ''}
                         </small>
                       </span>

@@ -131,7 +131,7 @@ export default {
     }
     const result = (await rpc.json().catch(() => null)) as string | null
     // Mails von Adressen ohne App-Konto werden verworfen; trotzdem 200, damit Resend nicht erneut zustellt
-    if (result !== 'ok') console.warn('Eingehende Mail nicht übernommen:', result)
+    if (result !== 'ok' && result !== 'ok_ohne_konto') console.warn('Eingehende Mail nicht übernommen:', result)
     return json({ ok: true, result })
   },
 }
