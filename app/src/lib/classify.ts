@@ -323,7 +323,7 @@ export function classify(input: ClassificationInput): Classification {
     }
     if (!confV?.valid && rangeV?.valid && range)
       add(
-        `${range.manufacturer} hat am ${range.confirmed_at} Glutenfreiheit für ${range.scope ? `„${range.scope}“` : 'das ganze Sortiment'} bestätigt (gültig bis ${formatDate(rangeV.until)})${range.quote ? `: „${range.quote}“` : '.'} Quelle: ${range.source_url ?? 'Antwort des Herstellers per E-Mail'}.`,
+        `${range.manufacturer} hat am ${range.confirmed_at} Glutenfreiheit für ${range.scope ? `„${range.scope}“` : 'das ganze Sortiment'} bestätigt (gültig bis ${formatDate(rangeV.until)})${range.quote ? `: „${range.quote}“` : '.'} Quelle: ${range.source_url ?? 'Antwort des Herstellers per E-Mail'}${input.sourceUrl ? `; Hersteller-Seite: ${input.sourceUrl}` : ''}.`,
       )
     return done('verified_gluten_free', { validUntil: untilOf(confV, rangeV, certifiedValid ? checkedV : null) ?? untilOf(checkedV) })
   }
@@ -363,10 +363,13 @@ export function classify(input: ClassificationInput): Classification {
 
   if (auto1c || auto1d) {
     add('Keine glutenhaltigen Zutaten gefunden.')
-    if (auto1c) add(`Spurenhinweis ohne Gluten: „${traces.join('; ')}“ (1c).`)
+    if (auto1c)
+      add(
+        `Spurenhinweis ohne Gluten: „${traces.join('; ')}“ (1c). Quelle: Zutatenliste und Spurenhinweis auf der Packung (Foto)${input.sourceUrl ? `; Hersteller-Seite: ${input.sourceUrl}` : ''}.`,
+      )
     else
       add(
-        `${input.manufacturerRule!.manufacturer} weist Spuren laut eigener Aussage immer aus${input.manufacturerRule!.quote ? `: „${input.manufacturerRule!.quote}“` : ''} – hier steht kein Spurenhinweis (1d).${input.manufacturerRule!.source_url ? ` Quelle: ${input.manufacturerRule!.source_url}` : ''}`,
+        `${input.manufacturerRule!.manufacturer} weist Spuren laut eigener Aussage immer aus${input.manufacturerRule!.quote ? `: „${input.manufacturerRule!.quote}“` : ''} – hier steht kein Spurenhinweis (1d).${input.manufacturerRule!.source_url ? ` Quelle: ${input.manufacturerRule!.source_url}` : ''}${input.sourceUrl ? ` Hersteller-Seite: ${input.sourceUrl}` : ''}`,
       )
     if (!released) {
       add('Neues Produkt, Überprüfung ausstehend: Ein Admin gibt die Einstufung „Sicher glutenfrei“ noch frei.')
