@@ -688,3 +688,5 @@ button.saved-card .chip-status { margin-top: 6px; height: auto; min-height: 34px
 .rule-result { margin: 0; padding: var(--ws-space-2) var(--ws-space-3); border-radius: var(--ws-radius-md); font-weight: 600; }
 .rule-result.ok { background: var(--st-ok-tint); color: var(--st-ok-text); }
 .rule-result.bad { background: var(--st-bad-tint); color: var(--st-bad-text); }
+
+.new-tag.change { background: var(--st-warn-line); color: #FFFFFF; }

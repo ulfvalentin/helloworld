@@ -6,6 +6,8 @@ import type { ConfirmationInput, ManufacturerConfirmation, Product, ProductInput
 export interface Repository {
   mode: 'supabase' | 'local'
   listProducts(search?: string): Promise<Product[]>
+  /** Alle Produkte (für die Neubewertung nach neuen Regeln), nicht nur die ersten 200 */
+  listAllProducts(): Promise<Product[]>
   getById(id: string): Promise<Product | null>
   getByBarcode(barcode: string): Promise<Product | null>
   /** Legt an oder aktualisiert (per `id` bzw. Barcode) und speichert die aktuelle Einstufung. */
@@ -64,6 +66,16 @@ function supabaseRepository(): Repository {
       const { data, error } = await q
       if (error) throw error
       return data.map(fromRow)
+    },
+    async listAllProducts() {
+      const all: Product[] = []
+      for (let from = 0; from < 20000; from += 500) {
+        const { data, error } = await db.from('products').select(SELECT).order('created_at', { ascending: true }).range(from, from + 499)
+        if (error) throw error
+        all.push(...data.map(fromRow))
+        if (data.length < 500) break
+      }
+      return all
     },
     async getById(id) {
       const { data, error } = await db.from('products').select(SELECT).eq('id', id).maybeSingle()
@@ -182,6 +194,9 @@ function localRepository(): Repository {
         .map(withStatus)
         .filter((p) => matches(p, search))
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    },
+    async listAllProducts() {
+      return load().map(withStatus)
     },
     async getById(id) {
       const p = load().find((x) => x.id === id)

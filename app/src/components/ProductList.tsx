@@ -6,6 +6,7 @@ import type { GlutenStatus, Product } from '../types'
 import { StatusIcon } from './statusIcons'
 import { StatusInfo } from './StatusInfo'
 import { listOpenNotes, type OpenNote } from '../lib/notes'
+import { listUnseenChanges, type StatusChange } from '../lib/statusChanges'
 
 const FILTERS: { value: GlutenStatus | ''; label: string }[] = [
   { value: '', label: 'Alle' },
@@ -36,6 +37,10 @@ export function ProductList({ onOpen, isAdmin = false }: { onOpen: (p: Product) 
   const [openNotes, setOpenNotes] = useState<OpenNote[]>([])
   useEffect(() => {
     if (isAdmin) void listOpenNotes().then(setOpenNotes)
+  }, [isAdmin])
+  const [changes, setChanges] = useState<Map<string, StatusChange>>(new Map())
+  useEffect(() => {
+    if (isAdmin) void listUnseenChanges().then(setChanges)
   }, [isAdmin])
   const noteIds = new Set(openNotes.map((n) => n.product_id))
   const [products, setProducts] = useState<Product[] | null>(null)
@@ -75,7 +80,7 @@ export function ProductList({ onOpen, isAdmin = false }: { onOpen: (p: Product) 
   }, [search])
 
   const count = (v: GlutenStatus | '') => (products ?? []).filter((p) => !v || p.status === v).length
-  const needsReview = (p: Product) => p.reviewed_at === null || noteIds.has(p.id)
+  const needsReview = (p: Product) => p.reviewed_at === null || noteIds.has(p.id) || changes.has(p.id)
   const newCount = isAdmin ? (products ?? []).filter(needsReview).length : 0
   const filtered = products?.filter((p) => (!filter || p.status === filter) && (!onlyNew || needsReview(p))) ?? []
   const shown = sort === 'name' ? [...filtered].sort((a, b) => displayName(a.name).localeCompare(displayName(b.name), 'de')) : filtered
@@ -195,6 +200,7 @@ export function ProductList({ onOpen, isAdmin = false }: { onOpen: (p: Product) 
                       <strong>
                         {isAdmin && p.reviewed_at === null && <span className="new-tag">Neu</span>}
                         {isAdmin && noteIds.has(p.id) && <span className="new-tag note">Anmerkung</span>}
+                        {isAdmin && changes.has(p.id) && <span className="new-tag change">Einstufung geändert</span>}
                         {name}
                       </strong>
                       {brand && <span className="product-row-brand">{brand}</span>}
