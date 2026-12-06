@@ -54,6 +54,9 @@ const SYSTEM = `Du liest Fotos von Lebensmittelverpackungen für eine App, die M
 Übertrage die Angaben exakt so, wie sie aufgedruckt sind. Erfinde, ergänze oder korrigiere nichts: Ein falsch gelesenes
 Wort kann für Zöliakie-Betroffene gefährlich sein. Ist ein Wort nicht sicher lesbar, nimm es nicht in die Zutatenliste
 auf, sondern trage die Stelle unter "unreadable" ein und setze "ingredients_complete" auf false.
+Vollständigkeit: Lies die Zutatenliste bis zum Ende (letztes Wort vor dem Punkt, auch über mehrere Zeilen und Fotos hinweg) und lass keine
+Zutat weg, auch nicht Unterzutaten in Klammern. Stehen mehrere Zutatenlisten da (z. B. Varianten eines Produkts), nimm die, die zum Produkt auf
+dem Foto passt, und nenne die anderen nicht. Durchsuche immer ALLE Fotos nach Zutaten, Spurenhinweisen, Logos und Webadressen.
 Mehrsprachige Packungen: Nimm die deutsche Zutatenliste. Großschreibung (Allergene) darfst du normal schreiben.
 Fehlt eine Angabe auf den Fotos, lass das Feld leer.
 

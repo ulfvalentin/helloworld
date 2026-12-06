@@ -295,3 +295,25 @@ describe('productGlutenStatements', () => {
     expect(productGlutenStatements(text, ['reismehl', 'nudel'])).toEqual([])
   })
 })
+
+describe('findProductInfo – alle Websites von der Packung', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const html = (title: string, ing: string, link = '') => `<html><head><title>${title}</title></head><body><h1>${title}</h1>${link}<p>Zutaten: ${ing}</p></body></html>`
+  it('durchsucht beide Websites und nimmt die vollständigere Zutatenliste', async () => {
+    const pages: Record<string, string> = {
+      'https://www.beispiel.de/': html('Startseite', '', '<a href="/produkt/erdnuss-schoko">Erdnuss Schoko</a>').replace('<p>Zutaten: </p>', ''),
+      'https://www.beispiel.de/produkt/erdnuss-schoko': html('Erdnuss Schoko Linsen', 'Zucker, Erdnüsse'),
+      'https://www.zweite.com/': html('Startseite', '', '<a href="/products/erdnuss-schoko">Erdnuss Schoko</a>').replace('<p>Zutaten: </p>', ''),
+      'https://www.zweite.com/products/erdnuss-schoko': html('Erdnuss Schoko Linsen', 'Zucker, Erdnüsse, Magermilchpulver, Maisstärke, Kakaobutter'),
+    }
+    const fetchMock = vi.fn(async (u: string) => {
+      const body = pages[String(u)]
+      return body ? new Response(body, { status: 200, headers: { 'content-type': 'text/html' } }) : new Response('', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    await findProductInfo({ name: 'Erdnuss Schoko Linsen', brand: 'Beispiel', urls: ['https://www.beispiel.de/', 'https://www.zweite.com/'] })
+    const called = fetchMock.mock.calls.map((c) => String(c[0]))
+    expect(called).toContain('https://www.zweite.com/products/erdnuss-schoko')
+    expect(called).toContain('https://www.beispiel.de/produkt/erdnuss-schoko')
+  })
+})

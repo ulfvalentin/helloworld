@@ -39,7 +39,14 @@ export function reconcile(lists: SourceList[]): ReconcileResult {
   if (usable.length === 0)
     return { chosen: null, reconciliation: { status: 'none', summary: 'Keine Zutaten gefunden.' }, notes: [] }
 
-  const chosen = [...usable].sort((a, b) => priority(b) - priority(a))[0]
+  let chosen = [...usable].sort((a, b) => priority(b) - priority(a))[0]
+  // Nennt eine andere (verlässliche) Quelle alle Zutaten der gewählten Liste und noch weitere, ist sie vollständiger: sie wird angezeigt,
+  // damit keine Zutat verloren geht (z. B. wenn eine Hersteller-Seite nur einen Teil der Zutaten zeigt)
+  for (const other of usable) {
+    if (other === chosen || (other.source === 'foto' && other.quality === 'unsicher')) continue
+    const cmp = compareLists(chosen.items, other.items)
+    if (cmp.onlyA.length === 0 && cmp.onlyB.length > 0) chosen = other
+  }
   const notes: CheckNote[] = []
   let differs = false
   let compared = 0
