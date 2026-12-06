@@ -14,7 +14,7 @@ import { repository } from '../lib/repository'
 import { saveProductWebsite } from '../lib/siteCheck'
 import { addNote, listNotes, markNoteDone, markNotesSeen, type ProductNote } from '../lib/notes'
 import { markReviewed } from '../lib/review'
-import { listUnseenChanges, markChangeSeen, type StatusChange, statusLabel } from '../lib/statusChanges'
+import { listUnseenChanges, markChangeSeen, recheckAround, type StatusChange, statusLabel } from '../lib/statusChanges'
 import type { ManufacturerConfirmation, Product } from '../types'
 import { CheckIcon, ExternalLinkIcon, XIcon } from './icons'
 import { LinkedText } from './LinkedText'
@@ -372,6 +372,22 @@ function RuleCard({ product, isAdmin }: { product: Product; isAdmin: boolean }) 
   const [quote, setQuote] = useState('')
   const [source, setSource] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [info, setInfo] = useState<Awaited<ReturnType<typeof recheckAround>> | null>(null)
+  // Regel ändern und danach alle Produkte der Datenbank neu bewerten; geänderte Einstufungen sind für Admins gekennzeichnet
+  const change = async (reason: string, action: () => Promise<void>) => {
+    setError(null)
+    try {
+      setInfo(await recheckAround(reason, action))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  const summary = info && (
+    <p className="notice-box" role="status">
+      Alle Produkte neu geprüft: {info.checked}, bei <strong>{info.changes.length}</strong> hat sich die Einstufung geändert
+      {info.changes.length > 0 ? ` (${info.changes.slice(0, 5).map((c) => c.product.name ?? 'Produkt').join(', ')}${info.changes.length > 5 ? ' …' : ''}). In der Datenbank sind sie gekennzeichnet.` : '.'}
+    </p>
+  )
   if (range && !rule)
     return (
       <div className="card stack" aria-label="Hersteller-Aussage zum Sortiment">
@@ -379,10 +395,11 @@ function RuleCard({ product, isAdmin }: { product: Product; isAdmin: boolean }) 
         <p>Der Hersteller hat am {formatDate(range.confirmed_at ?? '')} für sein ganzes Sortiment Glutenfreiheit bestätigt. Sie gilt 6 Monate.</p>
         {range.quote && <p className="notice-box">„{range.quote}“</p>}
         {isAdmin && (
-          <button type="button" className="text-button" onClick={() => void deleteRule(range.id).catch((e) => setError(String(e)))}>
+          <button type="button" className="text-button" onClick={() => void change(`Regel von ${range.manufacturer} entfernt`, () => deleteRule(range.id))}>
             Aussage entfernen
           </button>
         )}
+        {summary}
         {error && <p className="error">{error}</p>}
       </div>
     )
@@ -398,10 +415,11 @@ function RuleCard({ product, isAdmin }: { product: Product; isAdmin: boolean }) 
           </a>
         )}
         {isAdmin && (
-          <button type="button" className="text-button" onClick={() => void deleteRule(rule.id).catch((e) => setError(String(e)))}>
+          <button type="button" className="text-button" onClick={() => void change(`Regel von ${rule.manufacturer} entfernt`, () => deleteRule(rule.id))}>
             Regel entfernen
           </button>
         )}
+        {summary}
         {error && <p className="error">{error}</p>}
       </div>
     )
@@ -410,9 +428,13 @@ function RuleCard({ product, isAdmin }: { product: Product; isAdmin: boolean }) 
     <div className="card stack" aria-label="Hersteller-Regel anlegen">
       <h3>Hersteller-Regel (nur Admins)</h3>
       {!open ? (
-        <button type="button" onClick={() => setOpen(true)}>
-          Hersteller weist Spuren immer aus …
-        </button>
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Hersteller weist Spuren immer aus …
+          </button>
+          {summary}
+          {error && <p className="error">{error}</p>}
+        </>
       ) : (
         <>
           <p className="small">
@@ -439,18 +461,19 @@ function RuleCard({ product, isAdmin }: { product: Product; isAdmin: boolean }) 
             className="primary"
             disabled={!manufacturer.trim() || !quote.trim()}
             onClick={() =>
-              void addRule({
-                manufacturer: manufacturer.trim(),
-                domain: domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '') || null,
-                quote: quote.trim(),
-                source_url: source.trim() || null,
-              })
-                .then(() => setOpen(false))
-                .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+              void change(`Neue Regel von ${manufacturer.trim()}`, () =>
+                addRule({
+                  manufacturer: manufacturer.trim(),
+                  domain: domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '') || null,
+                  quote: quote.trim(),
+                  source_url: source.trim() || null,
+                }),
+              ).then(() => setOpen(false))
             }
           >
             Regel speichern
           </button>
+          {summary}
           {error && <p className="error">{error}</p>}
         </>
       )}

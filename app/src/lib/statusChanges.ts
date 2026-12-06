@@ -70,6 +70,13 @@ export async function recheckAfterRules(before: Product[], reason: string): Prom
   return { checked: before.length, changes }
 }
 
+/** Eine Regel ändern (anlegen, ändern, löschen) und danach alle Produkte neu bewerten. */
+export async function recheckAround(reason: string, action: () => Promise<void>): ReturnType<typeof recheckAfterRules> {
+  const before = await allProductsForRecheck()
+  await action()
+  return recheckAfterRules(before, reason)
+}
+
 export async function allProductsForRecheck(): Promise<Product[]> {
   return repository.listAllProducts().catch(() => [])
 }
