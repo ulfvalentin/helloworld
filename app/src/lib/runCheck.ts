@@ -463,7 +463,7 @@ export async function runCheck(
       name,
       brand,
       barcode: ctx.code,
-      urls: [...new Set([...(ctx.external?.link ? [ctx.external.link] : []), ...ctx.websites, ...(ctx.existing?.source_url ? [ctx.existing.source_url] : [])])].slice(0, 4),
+      urls: [...new Set([...(ctx.external?.link ? [ctx.external.link] : []), ...ctx.websites, ...(ctx.existing?.source_url ? [ctx.existing.source_url] : [])])].slice(0, 6),
       hints: ctx.hints,
     })
   set('hersteller', 'fertig', reportMfr(ctx).summary)

@@ -444,7 +444,8 @@ export function pickBest(
   const ranked = pages
     .map((page) => ({ page, score: relevance(page, q) }))
     .filter((r) => r.page.ingredients && r.score >= ACCEPT_SCORE)
-    .sort((a, b) => b.score - a.score)
+    // Bei ähnlicher Relevanz gewinnt die vollständigere Zutatenliste (eine Seite zeigt oft nur einen Teil)
+    .sort((a, b) => (Math.abs(b.score - a.score) >= 0.3 ? b.score - a.score : (b.page.ingredients?.length ?? 0) - (a.page.ingredients?.length ?? 0) || b.score - a.score))
   const first = ranked[0]
   if (!first) return { hit: null, ambiguous: false, exact: true }
   const others = ranked.filter(
@@ -640,6 +641,24 @@ export async function findProductInfo(q: ProductInfoQuery): Promise<ProductInfoR
     return page
   }
   const best = () => pickBest(pages, q).hit
+  // Alle Websites von der Packung werden durchsucht: erst wenn jede Domain eine passende Seite mit Zutaten geliefert hat (oder das
+  // Zeitbudget zu Ende ist), endet die Suche. Sonst bliebe eine zweite Seite (z. B. mms.com neben mars.de) ungeprüft.
+  const packDomains = [
+    ...new Set(
+      q.urls
+        .filter((u) => !/openfoodfacts|openbeautyfacts|openproductsfacts/i.test(u))
+        .map((u) => {
+          try {
+            return registrable(new URL(u).hostname)
+          } catch {
+            return ''
+          }
+        })
+        .filter(Boolean),
+    ),
+  ]
+  const covers = (d: string) => pages.some((pg) => registrable(new URL(pg.url).hostname) === d && pg.ingredients && relevance(pg, q) >= ACCEPT_SCORE)
+  const covered = () => Boolean(best()) && packDomains.every(covers)
   const build = (): ProductInfoResult => {
     const picked = pickBest(pages, q)
     const { hit, ambiguous } = picked
@@ -733,23 +752,29 @@ export async function findProductInfo(q: ProductInfoQuery): Promise<ProductInfoR
   // 1) Markenseiten aus der Suche zuerst, dann bekannte Adressen (Verpackung, geratene Domains)
   const sites = candidateSites(q)
   await Promise.all([...brandHits, ...sites].map(visit))
-  if (best()) return done()
+  if (covered()) return done()
 
   // 2) Von dort auf passende Produktseiten weiterklicken
   const linkScore = (l: { href: string; label: string }) => {
     const hay = normalize(`${l.label} ${decodeURIComponent(l.href)}`)
     return tokens.filter((t) => hay.includes(t)).length + (/produkt|product/.test(hay) ? 0.2 : 0)
   }
-  const follow = pages
-    .flatMap((p) =>
-      p.links
-        .filter((l) => registrable(new URL(l.href).hostname) === registrable(new URL(p.url).hostname))
-        .map((l) => ({ ...l, score: linkScore(l) })),
-    )
-    .filter((l) => l.score >= 1)
-    .sort((a, b) => b.score - a.score)
-  await Promise.all([...new Set(follow.map((l) => l.href))].slice(0, 3).map(visit))
-  if (best()) return done()
+  // Je Website (Domain) die besten Links verfolgen, damit auch die zweite Website von der Packung drankommt
+  const followLinks = (domain?: string) =>
+    pages
+      .filter((p) => !domain || registrable(new URL(p.url).hostname) === domain)
+      .flatMap((p) =>
+        p.links
+          .filter((l) => registrable(new URL(l.href).hostname) === registrable(new URL(p.url).hostname))
+          .map((l) => ({ ...l, score: linkScore(l) })),
+      )
+      .filter((l) => l.score >= 1)
+      .sort((a, b) => b.score - a.score)
+  const domainsToFollow = packDomains.length ? packDomains.filter((d) => !covers(d)) : [undefined]
+  for (const d of domainsToFollow.length ? domainsToFollow : [undefined]) {
+    await Promise.all([...new Set(followLinks(d).map((l) => l.href))].slice(0, 3).map(visit))
+  }
+  if (covered()) return done()
 
   // 2b) Produktübersichten durchblättern (Kategorie → Produktseiten) und anhand von Barcode bzw.
   // Zutatenwörtern vom Foto vergleichen. Funktioniert ohne Websuche und ohne bekannten Produktnamen.
@@ -760,10 +785,11 @@ export async function findProductInfo(q: ProductInfoQuery): Promise<ProductInfoR
     const NOT_PRODUCTS = /sustainab|climate|nachhaltig|about|who|career|job|press|legal|datenschutz|privacy|impressum|kontakt|contact|faq|news|blog|recipe|rezept|store|login|cart|warenkorb/i
     // Links, deren Text oder Adresse Wörter des Produktnamens enthalten, kommen zuerst
     const nameHits = new Map<string, number>()
-    const productLinks = () =>
+    const productLinks = (domain?: string) =>
       [
         ...new Set(
           pages
+            .filter((p) => !domain || registrable(new URL(p.url).hostname) === domain)
             .flatMap(sameSite)
             .filter((l) => {
               const path = new URL(l.href).pathname
@@ -785,13 +811,18 @@ export async function findProductInfo(q: ProductInfoQuery): Promise<ProductInfoR
       return /^\/de([-_/]|$)/i.test(u.pathname) || u.hostname.endsWith('.de') ? 0 : 1
     }
     // In kleinen Gruppen abrufen, um die Hersteller-Seite nicht zu überlasten
-    const visitAll = async (urls: string[], concurrency = 6) => {
-      for (let i = 0; i < urls.length && !best(); i += concurrency) await Promise.all(urls.slice(i, i + concurrency).map(visit))
+    const visitAll = async (urls: string[], done = () => Boolean(best()), concurrency = 6) => {
+      for (let i = 0; i < urls.length && !done(); i += concurrency) await Promise.all(urls.slice(i, i + concurrency).map(visit))
     }
-    // erst Übersichten (flach), dann die darin verlinkten Produktseiten (tief)
-    await visitAll(productLinks().sort((a, b) => byName(a, b) || german(a) - german(b) || depth(a) - depth(b)).slice(0, 4))
-    if (!best()) await visitAll(productLinks().sort((a, b) => byName(a, b) || german(a) - german(b) || depth(b) - depth(a)).slice(0, 24))
-    if (best()) return done()
+    // erst Übersichten (flach), dann die darin verlinkten Produktseiten (tief) – je Website von der Packung
+    const targets = packDomains.length ? packDomains : [undefined]
+    for (const d of targets) {
+      const stop = () => (d ? covers(d) : Boolean(best()))
+      if (stop()) continue
+      await visitAll(productLinks(d).sort((a, b) => byName(a, b) || german(a) - german(b) || depth(a) - depth(b)).slice(0, 4), stop)
+      if (!stop()) await visitAll(productLinks(d).sort((a, b) => byName(a, b) || german(a) - german(b) || depth(b) - depth(a)).slice(0, 24), stop)
+    }
+    if (covered()) return done()
   }
 
   // 3) Suche auf der Hersteller-Seite
@@ -837,7 +868,7 @@ export default {
         .getAll('url')
         .map((u) => clean(u, 300))
         .filter((u): u is string => Boolean(u))
-        .slice(0, 4),
+        .slice(0, 6),
       hints: params
         .getAll('hint')
         .map((h) => clean(h, 30))
