@@ -92,7 +92,7 @@ export function Home({
                     <strong>{displayName(p.name)}</strong>
                     {p.brand && <span className="product-row-brand">{displayBrand(p.brand)}</span>}
                     <span className="product-row-status">
-                      <StatusIcon status={p.status} size={22} /> {metaFor(p.status, p.confirmations).short}
+                      <StatusIcon status={p.status} size={22} /> {metaFor(p.status, p.pending_release).short}
                     </span>
                   </span>
                   <span className="product-row-chevron" aria-hidden="true">

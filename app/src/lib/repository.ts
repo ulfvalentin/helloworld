@@ -16,18 +16,22 @@ export interface Repository {
   recordScan(productId: string, ocrText: string | null): Promise<void>
   /** Löscht das Produkt samt Herstellerbestätigungen. Wirft, wenn es nicht gelöscht werden durfte. */
   deleteProduct(id: string): Promise<void>
+  /** Admin gibt die Einstufung „Sicher glutenfrei“ (1c/1d) eines Produkts frei. */
+  releaseProduct(id: string): Promise<Product>
 }
 
 /** Stuft ein Produkt anhand seiner gespeicherten Daten neu ein (Bestätigungen altern!). */
-export function withStatus<T extends Omit<Product, 'status' | 'status_reasons'>>(p: T): T & Pick<Product, 'status' | 'status_reasons'> {
+export function withStatus<T extends Omit<Product, 'status' | 'status_reasons'>>(p: T): T & Pick<Product, 'status' | 'status_reasons' | 'pending_release'> {
   const c = classify({
-        ...rulesFor(p),
+    ...rulesFor(p),
     ingredientsText: p.ingredients_text,
     labelText: p.label_text,
     certifiedLabel: p.certified_label,
     confirmations: p.confirmations,
+    releasedAt: p.released_at,
+    checkedAt: (p.info_updated_at ?? p.released_at ?? p.updated_at)?.slice(0, 10) ?? null,
   })
-  return { ...p, status: c.status, status_reasons: c.reasons }
+  return { ...p, status: c.status, status_reasons: c.reasons, pending_release: c.pendingRelease === true }
 }
 
 function matches(p: Product, search?: string): boolean {
@@ -117,18 +121,17 @@ function supabaseRepository(): Repository {
         }))
       }
       if (error) throw error
-      // Ein Admin-Eintrag gilt per Trigger sofort als freigegeben; mit approved_at: null bleibt er zur Prüfung offen
-      if (input.approved_at === null)
-        await db
-          .from('manufacturer_confirmations')
-          .update({ approved_at: null, approved_by: null })
-          .eq('product_id', productId)
-          .eq('note', input.note ?? '')
-          .not('approved_at', 'is', null)
       const product = (await repo.getById(productId))!
       // gespeicherten Status aktualisieren, damit Listen/Abfragen in der DB stimmen
       await db.from('products').update({ status: product.status, status_reasons: product.status_reasons }).eq('id', productId)
       return product
+    },
+    async releaseProduct(id) {
+      const user = (await db.auth.getUser()).data.user
+      const { data, error } = await db.from('products').update({ released_at: new Date().toISOString(), released_by: user?.id ?? null }).eq('id', id).select('id')
+      if (error) throw new Error(error.message)
+      if (!data?.length) throw new Error('Freigabe nicht erlaubt – nur Admins können freigeben.')
+      return (await repo.getById(id))!
     },
     async setContact(productId, contact) {
       const row = Object.fromEntries(Object.entries(contact).filter(([, v]) => v))
@@ -208,6 +211,15 @@ function localRepository(): Repository {
         ...p.confirmations,
       ].sort((a, b) => b.confirmed_at.localeCompare(a.confirmed_at))
       p.updated_at = new Date().toISOString()
+      Object.assign(p, withStatus(p))
+      store(all)
+      return p
+    },
+    async releaseProduct(id) {
+      const all = load()
+      const p = all.find((x) => x.id === id)
+      if (!p) throw new Error('Produkt nicht gefunden')
+      p.released_at = new Date().toISOString()
       Object.assign(p, withStatus(p))
       store(all)
       return p

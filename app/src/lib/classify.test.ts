@@ -65,13 +65,13 @@ describe('classify', () => {
     expect(r.confirmationValidUntil).toBe('2026-12-01')
   })
 
-  it('Herstellerbestätigung älter als 6 Monate zählt nicht mehr', () => {
+  it('Herstellerbestätigung älter als 6 Monate → bitte erneuern', () => {
     const r = classify({
       ingredientsText: 'Reis. Glutenfrei.',
       confirmations: [{ confirmed_at: '2026-04-28', confirms_gluten_free: true }],
       now,
     })
-    expect(r.status).toBe('unverified_gluten_free')
+    expect(r.status).toBe('renew_gluten_free')
     expect(r.reasons.join()).toMatch(/abgelaufen/)
   })
 
@@ -93,20 +93,20 @@ describe('classify', () => {
       ],
       now,
     })
-    expect(r.status).toBe('may_contain_gluten')
+    expect(r.status).toBe('contains_gluten')
   })
 
   it('"glutenfrei" ohne Logo → keine glutenhaltigen Zutaten', () => {
     const r = classify({ ingredientsText: 'Reismehl, Maisstärke', labelText: 'Glutenfrei!', now })
-    expect(r.status).toBe('unverified_gluten_free')
+    expect(r.status).toBe('unknown')
   })
 
-  it('Spuren anderer Allergene, aber nicht Gluten → keine glutenhaltigen Zutaten', () => {
+  it('Spuren anderer Allergene, aber nicht Gluten → Stufe 1c (sicher glutenfrei)', () => {
     const r = classify({
       ingredientsText: 'Zutaten: Kartoffeln, Sonnenblumenöl, Salz. Kann Spuren von Sellerie enthalten.',
       now,
     })
-    expect(r.status).toBe('unverified_gluten_free')
+    expect(r.status).toBe('verified_gluten_free')
   })
 
   it('Spuren von Gluten → kann Gluten enthalten', () => {
@@ -114,7 +114,7 @@ describe('classify', () => {
       ingredientsText: 'Zutaten: Zucker, Kakaobutter, Milchpulver. Kann Spuren von Weizen und Nüssen enthalten.',
       now,
     })
-    expect(r.status).toBe('may_contain_gluten')
+    expect(r.status).toBe('contains_gluten')
     expect(r.glutenSources).toEqual([])
   })
 
@@ -129,7 +129,7 @@ describe('classify', () => {
 
   it('Zutaten ohne Gluten, auch ohne „glutenfrei“-Angabe → keine glutenhaltigen Zutaten', () => {
     const r = classify({ ingredientsText: 'Tomaten, Salz', now })
-    expect(r.status).toBe('unverified_gluten_free')
+    expect(r.status).toBe('unknown')
     expect(r.reasons.join(' ')).toMatch(/Spuren von Gluten sind möglich/)
   })
 
@@ -143,7 +143,7 @@ describe('classify', () => {
     expect(classify({ ingredientsText: 'Weizenmehl', ingredientsReliable: false, now }).status).toBe('contains_gluten')
     expect(
       classify({ ingredientsText: 'Reis. Kann Spuren von Weizen enthalten.', ingredientsReliable: false, now }).status,
-    ).toBe('may_contain_gluten')
+    ).toBe('contains_gluten')
   })
 
   it('Zertifizierung bleibt „sicher“, auch wenn die Zutatenliste unsicher gelesen wurde', () => {
@@ -160,7 +160,7 @@ describe('classify', () => {
 
   it('Lizenznummer im Text → Hinweis, aber erst nach Bestätigung geprüft', () => {
     const r = classify({ ingredientsText: 'Reis', labelText: 'DE-020-012 glutenfrei', now })
-    expect(r.status).toBe('unverified_gluten_free')
+    expect(r.status).toBe('unknown')
     expect(r.reasons.join()).toMatch(/Logo/)
   })
 })
@@ -176,7 +176,7 @@ A Reisnudeln M0 ren Speisesalz.
 kochen, 997 Wasser Durchschnittliche dt Beemer
 Probieren Sie auch die So aka Trocken, wärme- und Glasnudeln und weitere lichtgeschützt lagern,`
     const r = classify({ ingredientsText: 'Zubereitu in Wasser Reismehl (91%), Tapiokamap, Speisesalz.', labelText: ocr, now })
-    expect(r.status).toBe('unverified_gluten_free')
+    expect(r.status).toBe('unknown')
   })
 
   it('Gluten außerhalb der Zutatenliste (z. B. Zubereitung) wird nicht gewertet', () => {
@@ -185,7 +185,7 @@ Probieren Sie auch die So aka Trocken, wärme- und Glasnudeln und weitere lichtg
       labelText: 'Zutaten: Zucker, Kakao Zubereitung: rühren Weizenmehl, Salz',
       now,
     })
-    expect(r.status).toBe('unverified_gluten_free')
+    expect(r.status).toBe('unknown')
   })
 })
 
@@ -216,7 +216,7 @@ describe('Begründung mit gefundenen Wörtern', () => {
 
   it('Wörter außerhalb der Zutatenliste (Verpackungstext) werden ignoriert', () => {
     const r = classify({ ingredientsText: 'Reis, Salz', labelText: 'Mit feinem Dinkelmehl verfeinert', now })
-    expect(r.status).toBe('unverified_gluten_free')
+    expect(r.status).toBe('unknown')
     expect(r.glutenFindings).toEqual([])
   })
 
@@ -229,7 +229,7 @@ describe('Begründung mit gefundenen Wörtern', () => {
 
   it('Spuren: nennt das gefundene Wort im Spurenhinweis', () => {
     const r = classify({ ingredientsText: 'Zucker, Kakao. Kann Spuren von Weizen und Nüssen enthalten.', now })
-    expect(r.status).toBe('may_contain_gluten')
+    expect(r.status).toBe('contains_gluten')
     const item = r.explanation.find((e) => e.text.startsWith('Spurenhinweis'))!
     expect(item.words?.map((w) => w.word)).toEqual(['Weizen'])
   })
@@ -242,27 +242,10 @@ describe('Sortiment-Aussage des Herstellers', () => {
     expect(classify({ ...base, manufacturerRange: range }).status).toBe('verified_gluten_free')
   })
   it('läuft nach 6 Monaten ab', () => {
-    expect(classify({ ...base, manufacturerRange: { ...range, confirmed_at: '2026-01-01' } }).status).toBe('unverified_gluten_free')
+    expect(classify({ ...base, manufacturerRange: { ...range, confirmed_at: '2026-01-01' } }).status).toBe('renew_gluten_free')
   })
   it('eine Absage zum Produkt geht vor', () => {
     const r = classify({ ...base, manufacturerRange: range, confirmations: [{ confirmed_at: '2026-11-15', confirms_gluten_free: false, approved_at: null }] })
     expect(r.status).not.toBe('verified_gluten_free')
-  })
-})
-
-describe('Vorläufig glutenfrei', () => {
-  const base = { ingredientsText: 'Reis, Zucker', now: new Date('2026-12-04T00:00:00Z') }
-  it('wartende Herstellerangabe: Status bleibt „nicht bestätigt“, wird aber als vorläufig markiert', () => {
-    const r = classify({ ...base, confirmations: [{ confirmed_at: '2026-12-03', confirms_gluten_free: true, approved_at: null }] })
-    expect(r.status).toBe('unverified_gluten_free')
-    expect(r.provisional).toBe(true)
-  })
-  it('freigegeben: sicher glutenfrei, nicht vorläufig', () => {
-    const r = classify({ ...base, confirmations: [{ confirmed_at: '2026-12-03', confirms_gluten_free: true, approved_at: '2026-12-03T10:00:00Z' }] })
-    expect(r.status).toBe('verified_gluten_free')
-    expect(r.provisional).toBe(false)
-  })
-  it('ohne Angabe nicht vorläufig', () => {
-    expect(classify(base).provisional).toBe(false)
   })
 })

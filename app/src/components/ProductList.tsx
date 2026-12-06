@@ -10,10 +10,9 @@ import { listOpenNotes, type OpenNote } from '../lib/notes'
 const FILTERS: { value: GlutenStatus | ''; label: string }[] = [
   { value: '', label: 'Alle' },
   { value: 'verified_gluten_free', label: STATUS_FILTER_LABEL.verified_gluten_free },
-  { value: 'unverified_gluten_free', label: STATUS_FILTER_LABEL.unverified_gluten_free },
-  { value: 'may_contain_gluten', label: STATUS_FILTER_LABEL.may_contain_gluten },
-  { value: 'contains_gluten', label: STATUS_FILTER_LABEL.contains_gluten },
+  { value: 'renew_gluten_free', label: STATUS_FILTER_LABEL.renew_gluten_free },
   { value: 'unknown', label: STATUS_FILTER_LABEL.unknown },
+  { value: 'contains_gluten', label: STATUS_FILTER_LABEL.contains_gluten },
 ]
 
 /** Anzeige-Schreibweise: erster Buchstabe groß, kein Punkt am Ende. */
@@ -189,7 +188,7 @@ export function ProductList({ onOpen, isAdmin = false }: { onOpen: (p: Product) 
                   <button
                     onClick={() => onOpen(p)}
                     className={`product-row st-${p.status}`}
-                    aria-label={[name, brand, metaFor(p.status, p.confirmations).label].filter(Boolean).join(', ')}
+                    aria-label={[name, brand, metaFor(p.status, p.pending_release).label].filter(Boolean).join(', ')}
                   >
                     <Thumb url={p.image_url} letter={name.charAt(0)} />
                     <span className="product-row-text">
@@ -200,7 +199,7 @@ export function ProductList({ onOpen, isAdmin = false }: { onOpen: (p: Product) 
                       </strong>
                       {brand && <span className="product-row-brand">{brand}</span>}
                       <span className="product-row-status">
-                        <StatusIcon status={p.status} size={22} /> {metaFor(p.status, p.confirmations).short}
+                        <StatusIcon status={p.status} size={22} /> {metaFor(p.status, p.pending_release).short}
                       </span>
                     </span>
                     <span className="product-row-chevron" aria-hidden="true">

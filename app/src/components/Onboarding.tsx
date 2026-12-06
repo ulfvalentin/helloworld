@@ -19,7 +19,7 @@ export function onboardingSeen(): boolean {
   }
 }
 
-const TIERS: GlutenStatus[] = ['verified_gluten_free', 'unverified_gluten_free', 'may_contain_gluten', 'contains_gluten', 'unknown']
+const TIERS: GlutenStatus[] = ['verified_gluten_free', 'renew_gluten_free', 'unknown', 'contains_gluten']
 
 /**
  * Einführung bei der ersten Nutzung: vier kurze Seiten mit großen Bildern und wenig Text.
@@ -98,7 +98,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
               </li>
             ))}
           </ul>
-          <p className="small">Nur das grüne Schild mit Haken heißt: Der Hersteller bestätigt glutenfrei. Alles andere ist Vorsicht.</p>
+          <p className="small">Nur das grüne Schild mit Haken heißt: sicher glutenfrei. Alles andere ist Vorsicht.</p>
         </>
       ),
     },

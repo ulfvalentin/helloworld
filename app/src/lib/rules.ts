@@ -12,6 +12,10 @@ export interface ManufacturerRule {
   source_url: string | null
   /** Datum der Herstelleraussage (bei `sortiment_glutenfrei`: Beginn der 6 Monate Gültigkeit) */
   confirmed_at: string | null
+  /** nur bei `sortiment_glutenfrei`: Produktreihe, für die die Aussage gilt (leer = ganzes Sortiment) */
+  scope: string | null
+  /** Stichwörter im Produktnamen, die zur Produktreihe gehören; leer = ganzes Sortiment */
+  scope_terms: string[] | null
 }
 
 /** Gleiche Liste wie in app_admins (Migration 20261206000000) */
@@ -24,7 +28,7 @@ const listeners = new Set<() => void>()
 /** Regeln laden (beim Start und nach Änderungen). Fehlt die Tabelle noch, bleibt die Liste leer. */
 export async function loadRules(): Promise<ManufacturerRule[]> {
   if (!supabase) return cache
-  const { data, error } = await supabase.from('manufacturer_rules').select('id, manufacturer, domain, rule, quote, source_url, confirmed_at')
+  const { data, error } = await supabase.from('manufacturer_rules').select('id, manufacturer, domain, rule, quote, source_url, confirmed_at, scope, scope_terms')
   if (!error) {
     cache = (data ?? []) as ManufacturerRule[]
     version++
@@ -47,14 +51,20 @@ const norm = (s: string | null | undefined) =>
     .replace(/[^a-z0-9äöüß]+/g, ' ')
     .trim()
 
-type RuleTarget = { brand?: string | null; contact_domain?: string | null; source_url?: string | null }
+type RuleTarget = { name?: string | null; brand?: string | null; contact_domain?: string | null; source_url?: string | null }
 
 function matches(r: ManufacturerRule, p: RuleTarget): boolean {
   const domain = p.contact_domain ?? hostOf(p.source_url)
   const brand = norm(p.brand)
-  return Boolean(
+  const maker = Boolean(
     (r.domain && domain && (domain === r.domain || domain.endsWith(`.${r.domain}`))) || (brand && norm(r.manufacturer) && brand.startsWith(norm(r.manufacturer))),
   )
+  if (!maker) return false
+  // Gilt die Aussage nur für eine Produktreihe, muss der Produktname (bei jedem Scan neu geprüft) dazu passen
+  const terms = (r.scope_terms ?? []).map(norm).filter(Boolean)
+  if (terms.length === 0) return true
+  const hay = norm(`${p.name ?? ''} ${p.brand ?? ''}`)
+  return terms.some((t) => hay.includes(t))
 }
 
 /** Regel „Spuren werden immer ausgewiesen“ für ein Produkt: gleiche Domain oder Marke/Hersteller beginnt mit dem Regel-Namen. */
@@ -76,11 +86,18 @@ export function rulesFor(p: RuleTarget) {
   const range = rangeRuleFor(p)
   return {
     manufacturerRule: ruleFor(p),
-    manufacturerRange: range ? { manufacturer: range.manufacturer, quote: range.quote, confirmed_at: range.confirmed_at! } : null,
+    manufacturerRange: range ? { manufacturer: range.manufacturer, quote: range.quote, confirmed_at: range.confirmed_at!, scope: range.scope } : null,
   }
 }
 
-export async function addRule(rule: Omit<ManufacturerRule, 'id' | 'rule' | 'confirmed_at'> & { rule?: ManufacturerRule['rule']; confirmed_at?: string | null }): Promise<void> {
+export async function addRule(
+  rule: Omit<ManufacturerRule, 'id' | 'rule' | 'confirmed_at' | 'scope' | 'scope_terms'> & {
+    rule?: ManufacturerRule['rule']
+    confirmed_at?: string | null
+    scope?: string | null
+    scope_terms?: string[] | null
+  },
+): Promise<void> {
   if (!supabase) throw new Error('Ohne Datenbank nicht möglich')
   const { error } = await supabase.from('manufacturer_rules').insert({ ...rule, rule: rule.rule ?? 'spuren_ausgewiesen' })
   if (error) throw new Error(error.message)

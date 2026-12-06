@@ -131,7 +131,7 @@ describe('runCheck', () => {
   })
 
   it('vergleicht mit der eigenen Datenbank und meldet eine geänderte Rezeptur', async () => {
-    const stored = { id: '1', name: 'Pad Thai', brand: 'BG', barcode: '4023900545644', ingredients_text: 'Reismehl, Maisstärke, Speisesalz', label_text: null, certified_label: false, certification_note: null, image_url: null, status: 'unverified_gluten_free', status_reasons: [], created_at: '', updated_at: '', confirmations: [] } as Product
+    const stored = { id: '1', name: 'Pad Thai', brand: 'BG', barcode: '4023900545644', ingredients_text: 'Reismehl, Maisstärke, Speisesalz', label_text: null, certified_label: false, certification_note: null, image_url: null, status: 'unknown', status_reasons: [], created_at: '', updated_at: '', confirmations: [] } as Product
     const draft = await runCheck(deps({ getByBarcode: vi.fn().mockResolvedValue(stored) }), { files: photo, barcode: '' })
     expect(draft.existing?.id).toBe('1')
     expect(step(draft, 'datenbank')).toMatchObject({ source: 'datenbank', status: 'found' })

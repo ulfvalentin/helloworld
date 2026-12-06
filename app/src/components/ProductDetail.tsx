@@ -1,6 +1,7 @@
 import { track } from '../lib/track'
 import { addRule, deleteRule, ruleFor, rangeRuleFor, rulesFor, useRulesVersion } from '../lib/rules'
-import { approveConfirmation, rejectConfirmation } from '../lib/approvals'
+import { rejectConfirmation } from '../lib/approvals'
+import { decideFindings, undecidedFinding } from '../lib/findings'
 import { hostOf } from '../lib/contact'
 import { useEffect, useMemo, useState } from 'react'
 import { listProductPhotos, type ProductPhoto } from '../lib/photos'
@@ -57,6 +58,8 @@ export function ProductDetail({
         labelText: product.label_text,
         certifiedLabel: product.certified_label,
         confirmations: product.confirmations,
+        releasedAt: product.released_at,
+        checkedAt: (product.info_updated_at ?? product.released_at ?? product.updated_at)?.slice(0, 10) ?? null,
       }),
     [product, rulesVersion],
   )
@@ -144,6 +147,8 @@ export function ProductDetail({
 
       {isAdmin && <NotesCard productId={product.id} isAdmin onChange={onReviewChange} />}
 
+      {isAdmin && <ReleaseCard product={product} onChange={onChange} />}
+
       {isAdmin && <WebsiteFindingCard product={product} onChange={onChange} />}
 
       {(site || reach.email || isAdmin) && (
@@ -167,8 +172,8 @@ export function ProductDetail({
               Beim Hersteller nachfragen
             </a>
           )}
-          {result.status === 'unverified_gluten_free' && (
-            <p className="small">Für „Glutenfrei laut Hersteller“ den Hersteller fragen – eine Bestätigung gilt {CONFIRMATION_VALID_MONTHS} Monate.</p>
+          {(result.status === 'unknown' || result.status === 'renew_gluten_free') && (
+            <p className="small">Für „Sicher glutenfrei“ den Hersteller fragen – eine Bestätigung gilt {CONFIRMATION_VALID_MONTHS} Monate.</p>
           )}
         </div>
       )}
@@ -193,24 +198,6 @@ export function ProductDetail({
                   </span>
                 )}
                 <ContactLine c={c} />
-                {c.confirms_gluten_free && c.approved_at === null && (
-                  <div className="pending-line">
-                    <span className="chip-status tone-warn">wartet auf Freigabe</span>
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        className="text-button"
-                        onClick={async () => {
-                          await approveConfirmation(c.id).catch((e) => alert(e instanceof Error ? e.message : String(e)))
-                          const fresh = await repository.getById(product.id)
-                          if (fresh) onChange(fresh)
-                        }}
-                      >
-                        Freigeben
-                      </button>
-                    )}
-                  </div>
-                )}
                 {c.note && <div className="small">{c.note}</div>}
               </li>
             ))}
@@ -698,24 +685,78 @@ function WebsiteEditor({ product, onChange }: { product: Product; onChange: (p: 
 }
 
 /**
- * Admins: Die Website des Herstellers sagt „glutenfrei“ – die Fundstelle steht hier zum Vergleichen.
- * Erst nach der Freigabe zählt sie als „Glutenfrei laut Hersteller“; bis dahin sehen Nutzer „Vorläufig glutenfrei“.
+ * Admins: Freigabe für 1c/1d („Sicher glutenfrei“ aus Spurenhinweis ohne Gluten oder Hersteller-Regel).
+ * Bis zur Freigabe steht bei dem Produkt „Neues Produkt, Überprüfung ausstehend“.
+ */
+function ReleaseCard({ product, onChange }: { product: Product; onChange: (p: Product) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  if (!product.pending_release) return null
+  return (
+    <div className="card stack" aria-label="Freigabe">
+      <h3>Freigabe: Sicher glutenfrei?</h3>
+      <p>Das Produkt hat keine glutenhaltige Zutat, aber der Hersteller hat nichts bestätigt. Die App schlägt „Sicher glutenfrei“ vor, weil:</p>
+      <ul>
+        {product.status_reasons
+          .filter((r) => /\((1c|1d)\)/.test(r))
+          .map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+      </ul>
+      <p className="small">Prüfe Zutatenliste und Spurenhinweis auf der Packung. Nach der Freigabe gilt „Sicher glutenfrei“ 6 Monate.</p>
+      <button
+        type="button"
+        className="primary"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true)
+          setError(null)
+          try {
+            onChange(await repository.releaseProduct(product.id))
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e))
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        Freigeben
+      </button>
+      {error && <p className="error">{error}</p>}
+    </div>
+  )
+}
+
+/**
+ * Admins: Die Website des Herstellers hat „glutenfrei“ gesagt (zählt als Herstellerbestätigung 1a). Hier bewerten Admins die
+ * Fundstelle: „Stimmt“ merkt sich die Seite für spätere Suchen, „Stimmt nicht“ nimmt die Bestätigung zurück.
  */
 function WebsiteFindingCard({ product, onChange }: { product: Product; onChange: (p: Product) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const pending = product.confirmations.find((c) => c.confirms_gluten_free && c.approved_at === null && c.contact === 'Hersteller-Website')
-  if (!pending) return null
-  const url = /https?:\/\/[^\s„]+/.exec(pending.note ?? '')?.[0].replace(/[:.,]+$/, '') ?? product.source_url
-  const statement = /„([^“]+)“/.exec(pending.note ?? '')?.[1]
-  async function act(kind: 'approve' | 'reject') {
+  const [finding, setFinding] = useState<{ page_url: string; statement: string } | null>(null)
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    let live = true
+    void undecidedFinding(product.id).then((f) => live && setFinding(f))
+    return () => {
+      live = false
+    }
+  }, [product.id, version])
+  if (!finding) return null
+  async function act(kind: 'ok' | 'bad') {
     setBusy(true)
     setError(null)
     try {
-      if (kind === 'approve') await approveConfirmation(pending!.id)
-      else await rejectConfirmation(pending!.id)
-      const fresh = await repository.getById(product.id)
-      if (fresh) onChange(fresh)
+      if (kind === 'ok') await decideFindings(product.id, 'bestaetigt')
+      else {
+        const c = product.confirmations.find((x) => x.contact === 'Hersteller-Website')
+        if (c) await rejectConfirmation(c.id)
+        await decideFindings(product.id, 'abgelehnt')
+        const fresh = await repository.getById(product.id)
+        if (fresh) onChange(fresh)
+      }
+      setVersion((v) => v + 1)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -723,20 +764,18 @@ function WebsiteFindingCard({ product, onChange }: { product: Product; onChange:
     }
   }
   return (
-    <div className="card stack" aria-label="Aussage der Hersteller-Website prüfen">
-      <h3>Aussage der Hersteller-Website prüfen</h3>
-      {statement && <p className="notice-box">„{statement}“</p>}
-      {url && (
-        <a href={url} target="_blank" rel="noreferrer" className="site-link">
-          Fundstelle ansehen: {siteLabel(url)} <ExternalLinkIcon />
-        </a>
-      )}
-      <p className="small">Steht das wirklich für dieses Produkt dort? Erst nach deiner Freigabe gilt es als „Glutenfrei laut Hersteller“. Bis dahin sehen Nutzer „Vorläufig glutenfrei“.</p>
+    <div className="card stack" aria-label="Aussage der Hersteller-Website bewerten">
+      <h3>Aussage der Hersteller-Website bewerten</h3>
+      <p className="notice-box">„{finding.statement}“</p>
+      <a href={finding.page_url} target="_blank" rel="noreferrer" className="site-link">
+        Fundstelle ansehen: {siteLabel(finding.page_url)} <ExternalLinkIcon />
+      </a>
+      <p className="small">Die Aussage zählt als Herstellerbestätigung. Steht das wirklich für dieses Produkt dort? Deine Antwort hilft der Suche bei späteren Produkten.</p>
       <div className="row">
-        <button type="button" className="primary" disabled={busy} onClick={() => void act('approve')}>
-          Stimmt – freigeben
+        <button type="button" className="primary" disabled={busy} onClick={() => void act('ok')}>
+          Stimmt
         </button>
-        <button type="button" disabled={busy} onClick={() => void act('reject')}>
+        <button type="button" disabled={busy} onClick={() => void act('bad')}>
           Stimmt nicht
         </button>
       </div>

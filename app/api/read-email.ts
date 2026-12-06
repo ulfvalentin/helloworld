@@ -29,6 +29,8 @@ export interface EmailReading {
   applies_to_all: boolean
   /** wörtlicher Satz dazu, sonst leer */
   scope_quote: string
+  /** Stichwörter der Produktreihe, falls die Aussage nur für einen Teil des Sortiments gilt; sonst leer */
+  scope_terms: string[]
   products: EmailProduct[]
 }
 
@@ -47,7 +49,12 @@ export const SCHEMA = {
       type: 'boolean',
       description: 'true, wenn die Firma eine Aussage über ihr gesamtes Sortiment oder alle Produkte einer Marke/Reihe macht',
     },
-    scope_quote: { type: 'string', description: 'Wörtlicher Satz zur Aussage über das ganze Sortiment; sonst leer' },
+    scope_quote: { type: 'string', description: 'Wörtlicher Satz zur Aussage über das ganze Sortiment oder die Produktreihe; sonst leer' },
+    scope_terms: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'Gilt die Aussage nur für eine Produktreihe oder einen Teil des Sortiments: Wörter, die in den Produktnamen dieser Reihe vorkommen (z. B. "Bio", "Gewürzmischungen"). Leer, wenn die Aussage das ganze Sortiment betrifft.',
+    },
     products: {
       type: 'array',
       description: 'Jedes Produkt, zu dem die Firma eine Aussage über Gluten macht. Leer, wenn keine Produkte genannt sind.',
@@ -65,7 +72,7 @@ export const SCHEMA = {
       },
     },
   },
-  required: ['manufacturer', 'contact_name', 'contact_role', 'contact_email', 'phone', 'website', 'date', 'applies_to_all', 'scope_quote', 'products'],
+  required: ['manufacturer', 'contact_name', 'contact_role', 'contact_email', 'phone', 'website', 'date', 'applies_to_all', 'scope_quote', 'scope_terms', 'products'],
 }
 
 const SYSTEM = `Du liest E-Mails, in denen Hersteller oder Händler Fragen zu Gluten in ihren Lebensmitteln beantworten.
@@ -77,7 +84,8 @@ Für jedes Produkt, über das die Firma etwas zu Gluten sagt:
 Gilt eine Aussage für eine ganze Produktreihe mit einzeln genannten Sorten, nimm jede Sorte als eigenes Produkt.
 Sagt die Firma etwas über ihr ganzes Sortiment (z. B. „alle unsere Produkte sind glutenfrei“), setze applies_to_all und
 zitiere den Satz in scope_quote; einzeln genannte Produkte trotzdem in products aufführen.
-applies_to_all nur setzen, wenn die Firma für das ganze Sortiment ausdrücklich Glutenfreiheit zusichert. Nennt sie nur
+applies_to_all setzen, wenn die Firma für das ganze Sortiment oder für eine ganze Produktreihe ausdrücklich Glutenfreiheit zusichert.
+Gilt die Zusage nur für eine Produktreihe (nicht für alles), nenne in scope_terms die Wörter, an denen man Produkte dieser Reihe im Namen erkennt. Nennt sie nur
 einzelne Produkte (etwa mit Barcode oder Artikelnummer) als glutenfrei, ist applies_to_all false, und alle anderen
 Produkte sind NICHT bestätigt. Barcode (EAN) und Artikelnummer genau so übernehmen, wie sie in der Mail stehen.
 Erfinde nichts: Felder, die nicht in der Mail stehen, bleiben leer. Zitate wörtlich übernehmen.`

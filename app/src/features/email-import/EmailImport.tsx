@@ -5,7 +5,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { contactDomain } from '../../lib/contact'
 import { lookupManufacturer } from '../../lib/manufacturer'
 import { repository } from '../../lib/repository'
-import { approveConfirmation, listPending, type PendingConfirmation, rejectConfirmation } from '../../lib/approvals'
+import { listPendingRelease } from '../../lib/approvals'
 import { isValidEan } from '../../lib/ean'
 import { addRule } from '../../lib/rules'
 import { EMPTY_INPUT, stripProduct } from '../../lib/runCheck'
@@ -99,58 +99,37 @@ function MyMails() {
 
 /** Admins: Herstellerbestätigungen, die auf Freigabe warten. */
 function PendingApprovals({ onOpen }: { onOpen: (p: Product) => void }) {
-  const [list, setList] = useState<PendingConfirmation[] | null>(null)
+  const [list, setList] = useState<Product[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const load = () => void listPending().then(setList)
+  const load = () => void listPendingRelease().then(setList)
   useEffect(load, [])
   if (!list?.length) return null
   return (
     <div className="card stack" data-section="approvals">
       <h2 className="box-title">Zur Freigabe ({list.length})</h2>
-      <p className="small">Erst nach der Freigabe gilt ein Produkt als „Sicher glutenfrei lt. Hersteller“.</p>
+      <p className="small">Neue Produkte ohne Gluten-Zutat. Erst nach der Freigabe gelten sie als „Sicher glutenfrei“.</p>
       <ul className="inbox-list">
-        {list.map((c) => (
-          <li key={c.id} className="approval-row">
+        {list.map((p) => (
+          <li key={p.id} className="approval-row">
             <span className="inbox-text">
-              <strong>{[c.product?.name, c.product?.brand].filter(Boolean).join(' · ') || 'Produkt'}</strong>
-              <small>
-                Bestätigt am {c.confirmed_at}
-                {c.contact_name || c.contact_email ? ` von ${c.contact_name ?? c.contact_email}` : ''}
-              </small>
-              {c.note && <small>{c.note}</small>}
-              {c.note && /https?:\/\/\S+/.test(c.note) && (
-                <a className="site-link" href={/https?:\/\/[^\s:„]+(?::\d+)?[^\s„]*/.exec(c.note)![0].replace(/[:.,]+$/, '')} target="_blank" rel="noreferrer">
-                  Fundstelle ansehen und vergleichen
-                </a>
-              )}
+              <strong>{[p.name, p.brand].filter(Boolean).join(' · ') || 'Produkt'}</strong>
+              <small>{p.status_reasons.find((r) => /\((1c|1d)\)/.test(r)) ?? 'Neues Produkt, Überprüfung ausstehend'}</small>
             </span>
             <div className="row">
               <button
                 type="button"
                 className="primary"
                 onClick={() =>
-                  void approveConfirmation(c.id)
+                  void repository
+                    .releaseProduct(p.id)
                     .then(load)
                     .catch((e) => setError(e instanceof Error ? e.message : String(e)))
                 }
               >
                 Freigeben
               </button>
-              <button
-                type="button"
-                onClick={() => void repository.getById(c.product_id).then((p) => p && onOpen(p))}
-              >
+              <button type="button" onClick={() => onOpen(p)}>
                 Ansehen
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  void rejectConfirmation(c.id)
-                    .then(load)
-                    .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-                }
-              >
-                Ablehnen
               </button>
             </div>
           </li>
@@ -227,6 +206,8 @@ export function EmailImport({
   const [mailNote, setMailNote] = useState('')
   /** Aussage „ganzes Sortiment“ als Regel für alle Produkte des Herstellers hinterlegen */
   const [saveRange, setSaveRange] = useState(true)
+  /** Stichwörter der Produktreihe, kommagetrennt; leer = ganzes Sortiment */
+  const [scopeTerms, setScopeTerms] = useState('')
   const [contactName, setContactName] = useState('')
   const [contactEmail, setContactEmail] = useState('')
   const [contact, setContact] = useState('')
@@ -281,6 +262,7 @@ export function EmailImport({
     const withCandidates = await Promise.all(products.map(async (p) => toRow(p, await findCandidates(p).catch(() => []))))
     const p = a.parsed
     setAnalysis(a)
+    setScopeTerms(a.scopeTerms.join(", "))
     setRows(withCandidates)
     setCompany(a.manufacturer)
     // Von Hand eingetragene Hersteller-Adresse geht vor (eingefügter Text enthält oft keinen Absender)
@@ -383,6 +365,7 @@ export function EmailImport({
         ids.push({ id, confirmations: done.confirmations })
       }
       // Aussage über das ganze Sortiment: als Regel hinterlegen, damit sie bei künftigen Scans automatisch gilt
+      const terms = scopeTerms.split(',').map((t) => t.trim()).filter(Boolean)
       if (isAdmin && saveRange && analysis?.wholeRange && company.trim() && chosen.some((r) => r.positive)) {
         await addRule({
           rule: 'sortiment_glutenfrei',
@@ -391,6 +374,8 @@ export function EmailImport({
           quote: analysis.wholeRange,
           source_url: null,
           confirmed_at: date,
+          scope_terms: terms.length ? terms : null,
+          scope: terms.length ? terms.join(', ') : null,
         }).catch(() => undefined)
       }
       track('confirmation_saved', { products: chosen.length, confirmed: chosen.filter((r) => r.positive).length, source: fromInbox ? 'posteingang' : 'manuell', ki: analysis?.source === 'ki' })
@@ -625,13 +610,19 @@ export function EmailImport({
             {rows.length === 1 && rows[0].quote && <p className="notice-box">„{rows[0].quote}“</p>}
             {analysis.wholeRange && (
               <p className="notice-box">
-                <strong>Für das ganze Sortiment:</strong> „{analysis.wholeRange}“
+                <strong>Für {analysis.scopeTerms.length ? `die Produktreihe (${analysis.scopeTerms.join(', ')})` : 'das ganze Sortiment'}:</strong> „{analysis.wholeRange}“
               </p>
             )}
             {analysis.wholeRange && isAdmin && (
               <label className="check-row">
                 <input type="checkbox" checked={saveRange} onChange={(e) => setSaveRange(e.target.checked)} />
-                <span>Für alle Produkte von {company || 'diesem Hersteller'} merken (gilt 6 Monate, auch für später gescannte Produkte)</span>
+                <span>Für {scopeTerms.trim() ? 'die Produktreihe' : 'alle Produkte'} von {company || 'diesem Hersteller'} merken (gilt 6 Monate, bei jedem späteren Scan geprüft)</span>
+              </label>
+            )}
+            {analysis.wholeRange && isAdmin && saveRange && (
+              <label>
+                Gilt nur für Produkte mit diesen Wörtern im Namen (leer = ganzes Sortiment)
+                <input value={scopeTerms} onChange={(e) => setScopeTerms(e.target.value)} placeholder="z. B. Bio, Gewürzmischung" autoComplete="off" />
               </label>
             )}
             {rows.length === 1 && !rows[0].name.trim() && rows[0].target === 'new' && (

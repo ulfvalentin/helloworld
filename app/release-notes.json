@@ -1,5 +1,14 @@
 [
   {
+    "date": "2026-12-06",
+    "items": [
+      "Neue Einstufung in vier Stufen: Sicher glutenfrei (grün), Glutenfrei – bitte erneuern (orange), Nicht sicher bewertbar (blaugrau), Gluten (rot).",
+      "Nach 6 Monaten steht bei einem Produkt „Glutenfrei – bitte erneuern“: dann bitte noch einmal scannen oder fotografieren.",
+      "Neue Produkte, die ein Admin noch prüft, zeigen „Neues Produkt, Überprüfung ausstehend“.",
+      "Gilt die Aussage eines Herstellers nur für eine Produktreihe, wird das bei jedem Scan geprüft."
+    ]
+  },
+  {
     "date": "2026-12-05",
     "items": [
       "Wheat Shield Coins: +1 für jedes neue Produkt, +10 für eine übernommene Hersteller-Mail – dein Stand steht auf der Startseite.",

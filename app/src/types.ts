@@ -3,11 +3,10 @@ import type { CheckContext } from './lib/runCheck'
 export type GlutenStatus =
   // Die Schlüssel entsprechen den Werten der Datenbank (enum gluten_status) und bleiben bewusst
   // stabil; die sichtbaren Namen stehen in STATUS_META (classify.ts).
-  | 'verified_gluten_free' // „Sicher glutenfrei lt. Hersteller“: Logo oder Herstellerbestätigung ≤ 6 Monate
-  | 'unverified_gluten_free' // „Keine glutenhaltigen Zutaten“: Zutaten ohne Gluten, Kreuzkontamination offen
-  | 'may_contain_gluten' // kann Spuren von Gluten enthalten
-  | 'contains_gluten' // enthält Gluten
-  | 'unknown' // zu wenig oder unsichere Informationen
+  | 'verified_gluten_free' // Stufe 1 „Sicher glutenfrei“ (1a Hersteller, 1b Logo, 1c Spuren ohne Gluten, 1d Hersteller-Regel), 6 Monate
+  | 'renew_gluten_free' // Stufe 2 „Glutenfrei – bitte erneuern“: war Stufe 1, länger als 6 Monate her
+  | 'unknown' // Stufe 3 „Nicht sicher bewertbar“: Quelle widerspricht, Liste unsicher, keine Liste, nichts bestätigt
+  | 'contains_gluten' // Stufe 4 „Gluten“: Zutat, Spurenhinweis mit Gluten oder Absage des Herstellers
 
 export interface ManufacturerConfirmation {
   id: string
@@ -47,6 +46,11 @@ export interface Product {
   /** Hersteller/Händler, der Auskunft gibt: Domain als eindeutiges Merkmal und E-Mail für Rückfragen */
   contact_domain?: string | null
   contact_email?: string | null
+  /** Freigabe durch einen Admin für 1c/1d; `null` = steht aus (fehlt bei alter Datenbank) */
+  released_at?: string | null
+  released_by?: string | null
+  /** berechnet, nicht gespeichert: „Neues Produkt, Überprüfung ausstehend“ */
+  pending_release?: boolean
   /** Wann ein Admin das Produkt kontrolliert hat; `null` = neu, wartet auf Kontrolle (fehlt bei alter Datenbank) */
   reviewed_at?: string | null
   /** Seite beim Hersteller/Händler, auf der die Angaben gefunden wurden */

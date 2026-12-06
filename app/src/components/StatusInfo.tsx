@@ -7,23 +7,19 @@ import { StatusIcon } from './statusIcons'
 const TIERS: { status: GlutenStatus; when: string }[] = [
   {
     status: 'verified_gluten_free',
-    when: `Ein Glutenfrei-Logo mit Lizenznummer ist auf der Packung, oder der Hersteller hat Glutenfreiheit schriftlich bestätigt (von einem Admin freigegeben, höchstens ${CONFIRMATION_VALID_MONTHS} Monate alt), oder der Hersteller erklärt, dass er Spuren immer angibt – und es steht kein Spurenhinweis drauf.`,
+    when: `Keine Zutat enthält von Natur aus Gluten, und eines davon trifft zu: der Hersteller hat Glutenfreiheit bestätigt, ein Glutenfrei-Logo ist auf der Packung, auf der Packung stehen Spuren anderer Lebensmittel, aber nicht von Gluten (von einem Admin freigegeben), oder der Hersteller gibt Spuren immer an und es steht keiner drauf (von einem Admin freigegeben). Gilt höchstens ${CONFIRMATION_VALID_MONTHS} Monate.`,
   },
   {
-    status: 'unverified_gluten_free',
-    when: 'In der Zutatenliste steht nichts mit Gluten und kein Spurenhinweis. Der Hersteller hat es aber nicht bestätigt – Spuren aus der Herstellung sind möglich.',
-  },
-  {
-    status: 'may_contain_gluten',
-    when: 'Auf der Packung steht ein Spurenhinweis (z. B. „kann Spuren von Weizen enthalten“), oder der Hersteller hat Glutenfreiheit ausdrücklich nicht bestätigt.',
-  },
-  {
-    status: 'contains_gluten',
-    when: 'In der Zutatenliste steht eine glutenhaltige Zutat, z. B. Weizen, Gerste, Roggen, Dinkel, Malz oder Hafer ohne Glutenfrei-Kennzeichnung.',
+    status: 'renew_gluten_free',
+    when: `Das Produkt war schon einmal sicher glutenfrei, die Prüfung ist aber mehr als ${CONFIRMATION_VALID_MONTHS} Monate her. Dann bitte noch einmal scannen oder fotografieren.`,
   },
   {
     status: 'unknown',
-    when: 'Die Zutatenliste fehlt, war auf dem Foto nicht sicher lesbar, oder die Quellen widersprechen sich. Bitte die Packung selbst prüfen.',
+    when: 'Die Zutatenliste fehlt oder war nicht sicher lesbar, die Quellen widersprechen sich, oder der Hersteller hat Glutenfreiheit nicht bestätigt. Bitte die Packung selbst prüfen.',
+  },
+  {
+    status: 'contains_gluten',
+    when: 'In der Zutatenliste steht eine glutenhaltige Zutat (z. B. Weizen, Gerste, Roggen, Dinkel, Malz oder Hafer ohne Glutenfrei-Kennzeichnung), auf der Packung steht ein Spurenhinweis mit Gluten, oder der Hersteller hat Glutenfreiheit abgelehnt.',
   },
 ]
 

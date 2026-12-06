@@ -64,3 +64,16 @@ export async function findingsFor(q: { brand?: string | null; urls?: string[] })
   const pick = (decision: Finding['decision']) => [...new Set(rows.filter((r) => r.decision === decision && fits(r.domain)).map((r) => r.page_url))].slice(0, decision === 'bestaetigt' ? 4 : 6)
   return { learned: pick('bestaetigt'), avoid: pick('abgelehnt') }
 }
+
+/** Die noch nicht bewertete Fundstelle eines Produkts (für die Karte der Admins). */
+export async function undecidedFinding(productId: string): Promise<{ page_url: string; statement: string } | null> {
+  if (!supabase) return null
+  const { data } = await supabase
+    .from('website_findings')
+    .select('page_url, statement')
+    .eq('product_id', productId)
+    .is('decision', null)
+    .order('created_at', { ascending: false })
+    .limit(1)
+  return ((data ?? [])[0] as { page_url: string; statement: string } | undefined) ?? null
+}

@@ -46,8 +46,6 @@ export async function checkProductSite(product: Product): Promise<{ product: Pro
         contact_domain: domain,
         contact: 'Hersteller-Website',
         note: `Hersteller-Website ${claim.url}: „${claim.statement}“`,
-        // bleibt offen, bis ein Admin die Fundstelle verglichen und freigegeben hat
-        approved_at: null,
       })
       await recordFinding({ product_id: current.id, page_url: claim.url, statement: claim.statement }).catch(() => null)
       parts.push(`Auf der Website steht: „${claim.statement}“ – als Herstellerangabe gespeichert.`)
