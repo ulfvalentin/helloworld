@@ -271,11 +271,12 @@ describe('runCheck', () => {
       expect(r.status).toBe('verified_gluten_free')
     })
 
-    it('Logo ohne lesbare Lizenz: kein Haken, Warnhinweis zum Prüfen', async () => {
+    it('Siegel „glutenfrei“ ohne lesbare Lizenz (Siegel des Herstellers): zählt als Logo mit Hinweis', async () => {
       const d = deps({ readLabel: vi.fn().mockResolvedValue({ reading: reading({ gluten_free_logo: true, logo_license: '' }) }), lookupManufacturer: noMfr })
       const draft = await runCheck(d, { files: photo, barcode: '' })
-      expect(draft.input.certified_label).toBe(false)
-      expect(draft.check.notes.find((n) => n.level === 'warn')?.text).toMatch(/vermutlich das Glutenfrei-Logo/)
+      expect(draft.input.certified_label).toBe(true)
+      expect(draft.input.certification_note).toMatch(/ohne lesbare Lizenznummer/)
+      expect(draft.check.notes.find((n) => n.text.includes('Glutenfrei-Siegel auf dem Foto erkannt'))).toBeTruthy()
     })
 
     it('Verpackung vor Open Food Facts bei Name und Marke', async () => {

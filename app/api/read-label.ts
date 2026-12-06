@@ -62,7 +62,9 @@ Lebensmittel: eine stilisierte Getreideähre, die von einem Strich durchgestrich
 klein, sitzt am Rand, auf der Rückseite oder neben dem Barcode und trägt eine Lizenznummer wie "DE-020-012" oder
 "AT-001-123" (Länderkürzel, dann Ziffern). Setze "gluten_free_logo" nur auf true, wenn du genau dieses Symbol siehst – nicht
 bei einer normalen (nicht durchgestrichenen) Ähre, nicht bei Bio-, Vegan- oder anderen Siegeln und nicht nur wegen des
-Wortes "glutenfrei". Trage die Lizenznummer wörtlich in "logo_license" ein, wenn sie lesbar ist. Einen Aufdruck wie
+Wortes "glutenfrei". Auch das Siegel eines Herstellers zählt: ein Kreis oder Schild mit durchgestrichener Ähre und dem Wort
+"GLUTEN FREI" – setze dann "gluten_free_logo" auf true, auch wenn keine Lizenznummer zu sehen ist (dann "logo_license" leer).
+Trage die Lizenznummer wörtlich in "logo_license" ein, wenn sie lesbar ist. Einen Aufdruck wie
 "glutenfrei" überträgst du zusätzlich in "gluten_free_claim".`
 
 export function isValidReading(r: unknown): r is LabelReading {
