@@ -119,3 +119,19 @@ describe('Quelle bei jeder Herstellerangabe', () => {
     expect(classify({ ingredientsText: 'Mais', certifiedLabel: true, now }).reasons.join(' ')).toMatch(/Quelle: Foto der Packung/)
   })
 })
+
+describe('Regel „nicht glutenfrei“ (Beispiel Fuchs: rot = Spuren möglich)', () => {
+  const rot = { id: 'r', manufacturer: 'Fuchs', domain: 'fuchs.de', rule: 'sortiment_glutenfrei' as const, quote: 'Rot: Würzmischungen (mit Shrimps, Fisch etc.)', source_url: null, confirmed_at: '2026-11-20', scope: 'Würzmischungen rot', scope_terms: ['würz'], exclude_terms: null, ingredient_kind: 'mischung' as const, verdict: 'no' as const }
+  const gruen = { ...rot, id: 'g', quote: 'Monogewürze sind glutenfrei.', scope: 'Monogewürze', scope_terms: null, ingredient_kind: 'mono' as const, verdict: 'yes' as const }
+  beforeEach(() => setRules([rot, gruen]))
+  afterEach(() => setRules([]))
+  const st = (name: string, ing: string) => classify({ ingredientsText: ing, ...rulesFor({ name, brand: 'Fuchs', ingredients_text: ing }), checkedAt: '2026-12-01', now })
+  it('Gruppe mit Aussage „nicht glutenfrei“: Gluten (Spuren möglich)', () => {
+    const r = st('Würzmischung Meeresfrüchte', 'Salz, Shrimps, Paprika')
+    expect(r.status).toBe('contains_gluten')
+    expect(r.reasons.join(' ')).toMatch(/nicht glutenfrei zugesichert/)
+  })
+  it('Monogewürz: weiterhin glutenfrei', () => {
+    expect(st('Pfeffer', 'Pfeffer').status).toBe('verified_gluten_free')
+  })
+})

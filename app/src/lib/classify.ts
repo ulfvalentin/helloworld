@@ -26,7 +26,7 @@ export interface ClassificationInput {
    */
   manufacturerRange?: { manufacturer: string; quote?: string | null; confirmed_at: string; /** Produktreihe, falls nicht das ganze Sortiment */ scope?: string | null; source_url?: string | null } | null
   /** Das Produkt steht auf der Ausnahmeliste einer Sortiment-Regel des Herstellers (dort ausdrücklich nicht zugesichert) */
-  manufacturerExclusion?: { manufacturer: string; term: string; quote?: string | null } | null
+  manufacturerExclusion?: { manufacturer: string; term: string; quote?: string | null; group?: boolean } | null
   /** Tag der letzten Prüfung (YYYY-MM-DD): Beginn der 6 Monate für Logo (1b) und automatische Funde (1c, 1d) */
   checkedAt?: string | null
   /** Freigabe durch einen Admin (1c, 1d): `null` = steht aus, fehlt = Datenbank ohne Freigabe-Spalte (gilt als freigegeben) */
@@ -298,7 +298,11 @@ export function classify(input: ClassificationInput): Classification {
   // Stufe 4b: Der Hersteller nimmt dieses Produkt von seiner Sortiment-Aussage aus (eigene Bestätigung oder Logo gehen vor)
   if (input.manufacturerExclusion && !certifiedValid && !confV?.valid) {
     const ex = input.manufacturerExclusion
-    add(`${ex.manufacturer} nennt dieses Produkt („${ex.term}“) als Ausnahme: Glutenfreiheit wird dafür nicht zugesichert.`)
+    add(
+      ex.group
+        ? `${ex.manufacturer} sagt für „${ex.term}“: nicht glutenfrei zugesichert, Spuren von Gluten möglich${ex.quote ? ` („${ex.quote}“)` : ''}.`
+        : `${ex.manufacturer} nennt dieses Produkt („${ex.term}“) als Ausnahme: Glutenfreiheit wird dafür nicht zugesichert.`,
+    )
     return done('contains_gluten')
   }
 

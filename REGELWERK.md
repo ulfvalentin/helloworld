@@ -92,6 +92,7 @@ Zutat enthalten ist“). Die KI wandelt sie beim Lesen der Mail in **Regeln** um
 ändert sie vor dem Speichern. Jede Regel hat:
 
 - **Gruppe/Bezeichnung** (z. B. „Monogewürze“) und das **wörtliche Zitat**,
+- **Aussage des Herstellers:** `glutenfrei` oder `nicht glutenfrei` (Spuren möglich / keine Zusage, z. B. eine rote Farbkategorie). Bei „nicht glutenfrei“ gelten passende Produkte als **Stufe 4**.
 - **Art:** `alle`, `mono` (nur Produkte mit **einer** Zutat) oder `mischung` (mehrere Zutaten),
 - **Wörter im Produktnamen**, an denen die Gruppe erkennbar ist (leer = nicht eingeschränkt),
 - **Ausnahmen:** Produkte, für die der Hersteller Glutenfreiheit **nicht** zusichert,
@@ -108,5 +109,5 @@ Produkt geht vor. Ohne Zutatenliste kann bei `mono`/`mischung` keine Regel greif
   Die alten Werte `unverified_gluten_free` und `may_contain_gluten` gibt es nicht mehr.
 - Datenbank: Migration `supabase/migrations/20261213000000_regelwerk_stufen.sql` (neuer Enum-Wert, Spalten
   `released_at`/`released_by` mit Trigger, Spalten `scope`/`scope_terms` an `manufacturer_rules`).
-- Regeln mit Ausnahmen und Mono/Mischung: `20261215000000_regeln_ausnahmen.sql`.
+- Regeln mit Ausnahmen und Mono/Mischung: `20261215000000_regeln_ausnahmen.sql`; Aussage glutenfrei/nicht glutenfrei: `20261216000000_regel_aussage.sql`.
 - Weiter nötig: `20261210000000` bis `20261212000000` und `20261214000000` (Coins, Sortiment-Regeln, Fundstellen, alle Mails).

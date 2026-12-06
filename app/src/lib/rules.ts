@@ -20,6 +20,8 @@ export interface ManufacturerRule {
   exclude_terms: string[] | null
   /** `mono`: nur Produkte mit einer Zutat · `mischung`: nur Mischungen · leer: beides */
   ingredient_kind: 'mono' | 'mischung' | null
+  /** `yes`: Hersteller sagt glutenfrei · `no`: Hersteller sagt nicht glutenfrei / Spuren möglich (fehlt in alter Datenbank: yes) */
+  verdict?: 'yes' | 'no' | null
 }
 
 /** Gleiche Liste wie in app_admins (Migration 20261206000000) */
@@ -32,11 +34,20 @@ const listeners = new Set<() => void>()
 /** Regeln laden (beim Start und nach Änderungen). Fehlt die Tabelle noch, bleibt die Liste leer. */
 export async function loadRules(): Promise<ManufacturerRule[]> {
   if (!supabase) return cache
-  const { data, error } = await supabase.from('manufacturer_rules').select('id, manufacturer, domain, rule, quote, source_url, confirmed_at, scope, scope_terms, exclude_terms, ingredient_kind')
-  if (!error) {
-    cache = (data ?? []) as ManufacturerRule[]
+  // Fehlen neuere Spalten (Migrationen noch nicht ausgeführt), mit weniger Spalten laden statt die Regeln zu verlieren
+  const sets = [
+    'id, manufacturer, domain, rule, quote, source_url, confirmed_at, scope, scope_terms, exclude_terms, ingredient_kind, verdict',
+    'id, manufacturer, domain, rule, quote, source_url, confirmed_at, scope, scope_terms, exclude_terms, ingredient_kind',
+    'id, manufacturer, domain, rule, quote, source_url, confirmed_at, scope, scope_terms',
+    'id, manufacturer, domain, rule, quote, source_url',
+  ]
+  for (const cols of sets) {
+    const { data, error } = await supabase.from('manufacturer_rules').select(cols)
+    if (error) continue
+    cache = ((data ?? []) as unknown as Partial<ManufacturerRule>[]).map((r) => ({ ...({ confirmed_at: null, scope: null, scope_terms: null, exclude_terms: null, ingredient_kind: null, verdict: 'yes' } as Partial<ManufacturerRule>), ...r }) as ManufacturerRule)
     version++
     listeners.forEach((l) => l())
+    break
   }
   return cache
 }
@@ -111,20 +122,33 @@ export function ruleFor(p: RuleTarget): ManufacturerRule | null {
 }
 
 const rangeRules = (p: RuleTarget) => cache.filter((r) => r.rule === 'sortiment_glutenfrei' && r.confirmed_at && makerMatches(r, p))
+const isNo = (r: ManufacturerRule) => r.verdict === 'no'
 
-/** Ausnahme laut Hersteller: Das Produkt steht auf der Ausnahmeliste einer Sortiment-Regel. */
-export function rangeExclusionFor(p: RuleTarget): { manufacturer: string; term: string; quote: string | null } | null {
+/**
+ * Keine Zusage laut Hersteller: Entweder steht das Produkt auf der Ausnahmeliste einer Regel „glutenfrei“, oder es gehört zu einer
+ * Gruppe, für die der Hersteller ausdrücklich sagt, dass sie NICHT glutenfrei ist (z. B. „Spuren möglich“).
+ */
+export function rangeExclusionFor(p: RuleTarget): { manufacturer: string; term: string; quote: string | null; group?: boolean } | null {
   for (const r of rangeRules(p)) {
-    const term = hits(r.exclude_terms, hay(p))
-    if (term) return { manufacturer: r.manufacturer, term, quote: r.quote }
+    if (isNo(r)) {
+      if (scopeMatches(r, p)) return { manufacturer: r.manufacturer, term: r.scope ?? 'Sortiment', quote: r.quote, group: true }
+    } else {
+      const term = hits(r.exclude_terms, hay(p))
+      if (term) return { manufacturer: r.manufacturer, term, quote: r.quote }
+    }
   }
   return null
 }
 
-/** Aussage des Herstellers für sein Sortiment oder eine Produktgruppe, die auf dieses Produkt passt (neueste zuerst). */
+/** Aussage „glutenfrei“ des Herstellers für sein Sortiment oder eine Produktgruppe, die auf dieses Produkt passt (neueste zuerst). */
 export function rangeRuleFor(p: RuleTarget): ManufacturerRule | null {
   if (rangeExclusionFor(p)) return null
-  return rangeRules(p).sort((a, b) => (b.confirmed_at ?? '').localeCompare(a.confirmed_at ?? '')).find((r) => scopeMatches(r, p)) ?? null
+  return (
+    rangeRules(p)
+      .filter((r) => !isNo(r))
+      .sort((a, b) => (b.confirmed_at ?? '').localeCompare(a.confirmed_at ?? ''))
+      .find((r) => scopeMatches(r, p)) ?? null
+  )
 }
 
 /** Beide Regeln (und eine Ausnahme) als Eingabe für die Einstufung. */
@@ -139,13 +163,14 @@ export function rulesFor(p: RuleTarget) {
 }
 
 export async function addRule(
-  rule: Omit<ManufacturerRule, 'id' | 'rule' | 'confirmed_at' | 'scope' | 'scope_terms' | 'exclude_terms' | 'ingredient_kind'> & {
+  rule: Omit<ManufacturerRule, 'id' | 'rule' | 'confirmed_at' | 'scope' | 'scope_terms' | 'exclude_terms' | 'ingredient_kind' | 'verdict'> & {
     rule?: ManufacturerRule['rule']
     confirmed_at?: string | null
     scope?: string | null
     scope_terms?: string[] | null
     exclude_terms?: string[] | null
     ingredient_kind?: 'mono' | 'mischung' | null
+    verdict?: 'yes' | 'no'
   },
 ): Promise<void> {
   if (!supabase) throw new Error('Ohne Datenbank nicht möglich')
