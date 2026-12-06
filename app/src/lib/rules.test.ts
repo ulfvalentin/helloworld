@@ -104,3 +104,18 @@ describe('Quelle zum Nachprüfen', () => {
     expect(r.reasons.join(' ')).toMatch(/Quelle: https:\/\/www\.beispiel\.de\/ueber-uns/)
   })
 })
+
+describe('Quelle bei jeder Herstellerangabe', () => {
+  const c = { confirmed_at: '2026-11-20', confirms_gluten_free: true }
+  it('Mail: nennt Absender und Betreff', () => {
+    const r = classify({ ingredientsText: 'Mais', confirmations: [{ ...c, contact_name: 'Frau Muster', contact_email: 'qs@hersteller.de', note: 'E-Mail „Anfrage Popcorn“' }], now })
+    expect(r.reasons.join(' ')).toMatch(/Quelle: Antwort des Herstellers per E-Mail \(Frau Muster, qs@hersteller\.de\) – E-Mail „Anfrage Popcorn“/)
+  })
+  it('Website-Aussage ohne Adresse in der Notiz: nimmt die Website des Produkts', () => {
+    const r = classify({ ingredientsText: 'Mais', confirmations: [{ ...c, contact: 'Hersteller-Website', note: null }], sourceUrl: 'https://www.hersteller.de/popcorn', now })
+    expect(r.reasons.join(' ')).toMatch(/Quelle: https:\/\/www\.hersteller\.de\/popcorn/)
+  })
+  it('Logo: nennt das Foto als Quelle', () => {
+    expect(classify({ ingredientsText: 'Mais', certifiedLabel: true, now }).reasons.join(' ')).toMatch(/Quelle: Foto der Packung/)
+  })
+})
