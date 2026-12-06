@@ -166,14 +166,15 @@ interface ScopeRow {
   kind: 'alle' | 'mono' | 'mischung'
   include: string
   exclude: string
+  condition: string
   quote: string
   save: boolean
 }
 
 function toScopeRows(a: EmailAnalysis): ScopeRow[] {
   if (a.scopes.length)
-    return a.scopes.map((s) => ({ label: s.label, kind: s.kind, include: s.includeTerms.join(', '), exclude: s.excludeTerms.join(', '), quote: s.quote ?? '', save: true }))
-  return a.wholeRange ? [{ label: 'Ganzes Sortiment', kind: 'alle', include: '', exclude: '', quote: a.wholeRange, save: true }] : []
+    return a.scopes.map((s) => ({ label: s.label, kind: s.kind, include: s.includeTerms.join(', '), exclude: s.excludeTerms.join(', '), condition: s.condition, quote: s.quote ?? '', save: true }))
+  return a.wholeRange ? [{ label: 'Ganzes Sortiment', kind: 'alle', include: '', exclude: '', condition: '', quote: a.wholeRange, save: true }] : []
 }
 
 let rowKey = 0
@@ -222,6 +223,8 @@ export function EmailImport({
   const [mailNote, setMailNote] = useState('')
   /** Aussage „ganzes Sortiment“ als Regel für alle Produkte des Herstellers hinterlegen */
   const [saveRange, setSaveRange] = useState(true)
+  /** Hinweis nach dem Speichern von Regeln ohne einzelne Produkte */
+  const [rulesNotice, setRulesNotice] = useState<string | null>(null)
   /** Regeln des Herstellers für Teile seines Sortiments (bearbeitbar), werden beim Speichern hinterlegt */
   const [scopes, setScopes] = useState<ScopeRow[]>([])
   const [contactName, setContactName] = useState('')
@@ -335,7 +338,47 @@ export function EmailImport({
   const chosen = rows.filter((r) => r.include)
   const canSave = chosen.length > 0 && chosen.every((r) => r.target !== 'new' || r.name.trim())
   // Der Speichern-Knopf erscheint erst, wenn nichts mehr fehlt (bei einem Produkt auch keine offene Aussage)
-  const ready = canSave && !(rows.length === 1 && rows[0].unclear)
+  const ready = canSave && !(rows.length === 1 && rows[0].unclear) && !(Boolean(analysis) && scopes.length > 0 && (analysis?.products.length ?? 0) === 0)
+
+  /** Die Mail nennt nur Regeln (keine einzelnen Produkte): Admin bestätigt die Regeln, sie werden hinterlegt. */
+  const rulesOnly = Boolean(analysis) && scopes.length > 0 && (analysis?.products.length ?? 0) === 0
+
+  async function saveRulesOnly() {
+    setBusy(true)
+    setError(null)
+    try {
+      const dom = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '') || contactDomain(contactEmail, null)
+      const list = (t: string) => t.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean)
+      const chosenScopes = scopes.filter((x) => x.save)
+      if (!company.trim()) throw new Error('Bitte unter „Angaben ändern“ den Hersteller eintragen.')
+      for (const sc of chosenScopes) {
+        await addRule({
+          rule: 'sortiment_glutenfrei',
+          manufacturer: company.trim(),
+          domain: dom,
+          quote: sc.quote || analysis?.wholeRange || null,
+          source_url: null,
+          confirmed_at: date,
+          scope: sc.label || null,
+          scope_terms: list(sc.include).length ? list(sc.include) : null,
+          exclude_terms: list(sc.exclude).length ? list(sc.exclude) : null,
+          ingredient_kind: sc.kind === 'alle' ? null : sc.kind,
+        })
+      }
+      track('confirmation_saved', { products: 0, rules: chosenScopes.length, source: fromInbox ? 'posteingang' : 'manuell', ki: analysis?.source === 'ki' })
+      if (fromInbox) {
+        await markInbox(fromInbox.id, 'erledigt').catch(() => undefined)
+        setInbox((i) => i && { ...i, mails: i.mails.map((m) => (m.id === fromInbox.id ? { ...m, status: 'erledigt' } : m)) })
+        onInboxChange?.()
+      }
+      setRulesNotice(`${chosenScopes.length} ${chosenScopes.length === 1 ? 'Regel' : 'Regeln'} für ${company.trim()} gespeichert. Sie gelten ab sofort bei jedem Scan (6 Monate).`)
+      close()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function save() {
     setBusy(true)
@@ -479,6 +522,12 @@ export function EmailImport({
     <div className="page stack" data-page="email-import">
       {!analysis && <h1>Via E-Mail verifizieren</h1>}
 
+      {!analysis && rulesNotice && (
+        <p className="notice-box" role="status">
+          {rulesNotice}
+        </p>
+      )}
+
       {!analysis && isAdmin && <PendingApprovals onOpen={onSaved} />}
 
       {!analysis && showInbox && (
@@ -612,7 +661,11 @@ export function EmailImport({
             <p className="lead">
               <strong>{company || 'Der Hersteller'}</strong> schreibt{date ? ` am ${formatDate(date)}` : ''}:
             </p>
-            {rows.length === 1 ? (
+            {rulesOnly ? (
+              <p className="lead">
+                <strong>Nicht alles ist glutenfrei, sondern nur unter Bedingungen.</strong> Daraus ergeben sich diese Regeln. Bitte prüfen, ändern und bestätigen:
+              </p>
+            ) : rows.length === 1 ? (
               <p className="lead">
                 <strong>{rows[0].name || 'Das Produkt'}</strong>{' '}
                 {rows[0].unclear ? (
@@ -628,25 +681,26 @@ export function EmailImport({
                 <strong>{rows.length} Produkte</strong>, davon {rows.filter((r) => r.positive).length} glutenfrei bestätigt.
               </p>
             )}
-            {rows.length === 1 && rows[0].quote && <p className="notice-box">„{rows[0].quote}“</p>}
-            {analysis.wholeRange && (
+            {!rulesOnly && rows.length === 1 && rows[0].quote && <p className="notice-box">„{rows[0].quote}“</p>}
+            {analysis.wholeRange && !rulesOnly && (
               <div className="notice-box stack">
                 <strong>{analysis.scopes.length ? 'Regeln des Herstellers für sein Sortiment' : 'Für das ganze Sortiment'}</strong>
                 <span>„{analysis.wholeRange}“</span>
               </div>
             )}
-            {analysis.wholeRange && isAdmin && (
+            {analysis.wholeRange && isAdmin && !rulesOnly && (
               <label className="check-row">
                 <input type="checkbox" checked={saveRange} onChange={(e) => setSaveRange(e.target.checked)} />
                 <span>Als Regeln für {company || 'diesen Hersteller'} merken (gelten 6 Monate und werden bei jedem späteren Scan geprüft)</span>
               </label>
             )}
-            {analysis.wholeRange && isAdmin && saveRange && scopes.map((sc, idx) => (
+            {analysis.wholeRange && isAdmin && (saveRange || rulesOnly) && scopes.map((sc, idx) => (
               <div key={idx} className="card stack sub" aria-label={`Regel ${sc.label}`}>
                 <label className="check-row">
                   <input type="checkbox" checked={sc.save} onChange={(e) => setScopes((l) => l.map((x, k) => (k === idx ? { ...x, save: e.target.checked } : x)))} />
                   <strong>{sc.label || 'Regel'}</strong>
                 </label>
+                {sc.condition && <p className="small"><strong>Bedingung:</strong> {sc.condition}</p>}
                 {sc.quote && <small>„{sc.quote}“</small>}
                 <label>
                   Gilt für
@@ -664,16 +718,16 @@ export function EmailImport({
                   Ausnahmen (diese Produkte gelten nicht, durch Komma getrennt)
                   <textarea rows={2} value={sc.exclude} onChange={(e) => setScopes((l) => l.map((x, k) => (k === idx ? { ...x, exclude: e.target.value } : x)))} />
                 </label>
-                <small>Immer: Nur ohne glutenhaltige Zutat. Gilt 6 Monate ab dem Datum der Mail.</small>
+                <small>Immer: Nur ohne glutenhaltige Zutat. Gilt 6 Monate ab dem Datum der Mail. Bedingungen, die die App nicht prüfen kann (z. B. Werk, Charge), bitte als Ausnahme eintragen.</small>
               </div>
             ))}
-            {rows.length === 1 && !rows[0].name.trim() && rows[0].target === 'new' && (
+            {!rulesOnly && rows.length === 1 && !rows[0].name.trim() && rows[0].target === 'new' && (
               <label>
                 Welches Produkt? (z. B. Bio Haferflocken)
                 <input value={rows[0].name} onChange={(e) => update(rows[0].key, { name: e.target.value })} />
               </label>
             )}
-            {rows.length === 1 && rows[0].unclear && (
+            {!rulesOnly && rows.length === 1 && rows[0].unclear && (
               <div className="stack">
                 <p className="small">Lies bitte selbst nach – hier ist der Text der Mail:</p>
                 <pre className="mail-text mail-inline">{analysis.parsed.body || raw}</pre>
@@ -754,6 +808,11 @@ export function EmailImport({
             <pre className="mail-text">{analysis.parsed.body || raw}</pre>
           </details>
 
+          {rulesOnly && isAdmin && (
+            <button className="primary" onClick={saveRulesOnly} disabled={busy || scopes.every((x) => !x.save)}>
+              <CheckIcon /> {busy ? 'Speichere …' : `Stimmt – ${scopes.filter((x) => x.save).length === 1 ? 'Regel' : `${scopes.filter((x) => x.save).length} Regeln`} speichern`}
+            </button>
+          )}
           {ready && (
           <button className="primary" onClick={save} disabled={busy}>
             <CheckIcon />{' '}
@@ -775,7 +834,7 @@ export function EmailImport({
           <details className="card details-card">
             <summary>Angaben ändern</summary>
             <div className="stack" style={{ marginTop: 12 }}>
-              {analysis.source === 'regeln' && (
+              {analysis.source === 'regeln' && !rulesOnly && (
                 <p className="small">Automatische Auswertung nicht verfügbar – bitte selbst prüfen. Weitere Produkte unten hinzufügen.</p>
               )}
               <h4>Hersteller / Händler</h4>

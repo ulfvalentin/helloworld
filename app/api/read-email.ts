@@ -26,6 +26,8 @@ export interface EmailScope {
   include_terms: string[]
   /** Produkte (Namen oder Wörter), für die die Firma Glutenfreiheit NICHT zusichert (Ausnahmen) */
   exclude_terms: string[]
+  /** Bedingung in Worten, z. B. „nur wenn keine glutenhaltigen Zutaten enthalten sind“; leer, wenn keine genannt */
+  condition: string
   quote: string
 }
 
@@ -74,9 +76,10 @@ export const SCHEMA = {
           kind: { type: 'string', enum: ['alle', 'mono', 'mischung'], description: 'mono: nur Produkte mit einer einzigen Zutat; mischung: nur Mischungen; alle: jedes Produkt der Gruppe' },
           include_terms: { type: 'array', items: { type: 'string' }, description: 'Wörter im Produktnamen, an denen man Produkte der Gruppe erkennt; leer, wenn die Gruppe nicht über Namen einzugrenzen ist' },
           exclude_terms: { type: 'array', items: { type: 'string' }, description: 'Ausnahmen: Produkte oder Namensteile, für die die Firma Glutenfreiheit NICHT zusichert (so genau wie in der Mail)' },
+          condition: { type: 'string', description: 'Bedingung der Firma in Worten, z. B. "nur wenn keine glutenhaltigen Zutaten enthalten sind"; leer, wenn keine genannt' },
           quote: { type: 'string', description: 'Wörtlicher Satz der Firma zu dieser Gruppe' },
         },
-        required: ['label', 'kind', 'include_terms', 'exclude_terms', 'quote'],
+        required: ['label', 'kind', 'include_terms', 'exclude_terms', 'condition', 'quote'],
       },
     },
     products: {
@@ -111,7 +114,8 @@ zitiere den Satz in scope_quote; einzeln genannte Produkte trotzdem in products 
 applies_to_all setzen, wenn die Firma für das ganze Sortiment oder für ganze Produktgruppen ausdrücklich Glutenfreiheit zusichert.
 Verwandle die Aussagen der Firma in Regeln (scopes), eine je Produktgruppe. Beispiel: „Alle Monogewürze sind glutenfrei, außer X und Y;
 Gewürzmischungen sind glutenfrei, wenn sie keine glutenhaltigen Zutaten enthalten“ ergibt zwei Regeln: Monogewürze (kind mono, exclude_terms X, Y)
-und Gewürzmischungen (kind mischung). Ausnahmen gehören in exclude_terms der Regel, nicht in eine eigene Regel. Nennt sie nur
+und Gewürzmischungen (kind mischung). Ausnahmen gehören in exclude_terms der Regel, nicht in eine eigene Regel. Sagt die Firma, dass NICHT alles glutenfrei ist, sondern nur
+unter Bedingungen, gib genau diese Gruppen und Bedingungen als scopes zurück (auch wenn kein einzelnes Produkt genannt wird). Nennt sie nur
 einzelne Produkte (etwa mit Barcode oder Artikelnummer) als glutenfrei, ist applies_to_all false, und alle anderen
 Produkte sind NICHT bestätigt. Barcode (EAN) und Artikelnummer genau so übernehmen, wie sie in der Mail stehen.
 Erfinde nichts: Felder, die nicht in der Mail stehen, bleiben leer. Zitate wörtlich übernehmen.`

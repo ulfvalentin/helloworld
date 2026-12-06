@@ -106,8 +106,28 @@ describe('Regeln des Herstellers (Gruppen und Ausnahmen)', () => {
       ['Gewürzmischungen', 'mischung', []],
     ])
   })
-  it('ohne Aussage über das Sortiment keine Regeln', () => {
+  it('ohne Inhalt keine Regeln', () => {
     expect(mergeAnalysis(parseEmail(MAIL), { ...AI, applies_to_all: false, scopes: [{ label: 'x', kind: 'alle', include_terms: [], exclude_terms: [], quote: '' }] }).scopes).toEqual([])
   })
 })
 
+
+describe('Nur Bedingungen, keine einzelnen Produkte (Beispiel Fuchs)', () => {
+  it('liefert Regeln mit Bedingung, auch ohne „gilt für alles“', () => {
+    const a = mergeAnalysis(parseEmail(MAIL), {
+      ...AI,
+      applies_to_all: false,
+      products: [],
+      scopes: [
+        { label: 'Monogewürze', kind: 'mono', include_terms: [], exclude_terms: ['Röstzwiebeln'], condition: 'außer den genannten Ausnahmen', quote: 'Monogewürze sind glutenfrei, außer Röstzwiebeln.' },
+        { label: 'Gewürzmischungen', kind: 'mischung', include_terms: [], exclude_terms: [], condition: 'nur wenn keine glutenhaltigen Zutaten enthalten sind', quote: 'Mischungen sind glutenfrei, wenn sie keine glutenhaltigen Zutaten enthalten.' },
+      ],
+    })
+    expect(a.products).toEqual([])
+    expect(a.scopes.map((s) => [s.label, s.condition])).toEqual([
+      ['Monogewürze', 'außer den genannten Ausnahmen'],
+      ['Gewürzmischungen', 'nur wenn keine glutenhaltigen Zutaten enthalten sind'],
+    ])
+    expect(a.wholeRange).toMatch(/Monogewürze sind glutenfrei/)
+  })
+})
