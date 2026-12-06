@@ -53,8 +53,10 @@ export async function startLiveScan(video: HTMLVideoElement, onCode: (code: stri
     import('@zxing/library'),
   ])
   const hints = new Map<DecodeHintType, unknown>([[Hint.POSSIBLE_FORMATS, [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8]]])
+  hints.set(Hint.TRY_HARDER, true)
   const reader = new BrowserMultiFormatReader(hints)
   const canvas = document.createElement('canvas')
+  const turned = document.createElement('canvas')
   const timer = setInterval(() => {
     if (stopped || video.readyState < 2 || !video.videoWidth) return
     canvas.width = video.videoWidth
@@ -62,10 +64,22 @@ export async function startLiveScan(video: HTMLVideoElement, onCode: (code: stri
     canvas.getContext('2d')!.drawImage(video, 0, 0)
     try {
       found(reader.decodeFromCanvas(canvas).getText())
+      return
     } catch {
-      // kein Barcode im Bild
+      // kein waagerechter Barcode im Bild – um 90° gedreht versuchen (Barcode steht senkrecht im Bild)
     }
-  }, 200)
+    turned.width = video.videoHeight
+    turned.height = video.videoWidth
+    const ctx = turned.getContext('2d')!
+    ctx.translate(turned.width, 0)
+    ctx.rotate(Math.PI / 2)
+    ctx.drawImage(video, 0, 0)
+    try {
+      found(reader.decodeFromCanvas(turned).getText())
+    } catch {
+      // auch gedreht kein Barcode im Bild
+    }
+  }, 220)
   return () => {
     stopped = true
     clearInterval(timer)
