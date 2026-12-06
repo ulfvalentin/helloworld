@@ -134,6 +134,7 @@ export function ProductDetail({
           ) : null
         }
       >
+        <SourcesCard product={product} isAdmin={isAdmin} />
         {oat && <p className="notice-box warn">{oat}</p>}
         {age.stale && isAdmin && (
           <button type="button" className={reach.email ? 'big-secondary' : 'primary'} onClick={onRescan}>
@@ -881,5 +882,81 @@ function RuleChecks({ product }: { product: Product }) {
         ))}
       </ul>
     </div>
+  )
+}
+
+/**
+ * „Woher weiß die App das?“: alle Quellen der Einstufung an einem Ort, mit Links zum Nachprüfen: Website des Herstellers,
+ * Herstellerbestätigungen (mit Fundstelle oder Mail) und Regeln des Herstellers.
+ */
+function SourcesCard({ product, isAdmin }: { product: Product; isAdmin: boolean }) {
+  useRulesVersion()
+  const range = rangeRuleFor(product)
+  const spur = ruleFor(product)
+  const site = product.source_url ?? (product.contact_domain ? `https://${product.contact_domain}` : null)
+  const positives = product.confirmations.filter((c) => c.confirms_gluten_free)
+  const items: React.ReactNode[] = []
+  if (site)
+    items.push(
+      <li key="site">
+        <strong>Website des Herstellers:</strong> <LinkedText text={site} />
+      </li>,
+    )
+  for (const c of positives) {
+    const who = [c.contact_name, c.contact_email ?? c.contact_domain].filter(Boolean).join(', ')
+    items.push(
+      <li key={c.id}>
+        <strong>{c.contact === 'Hersteller-Website' ? 'Aussage der Hersteller-Website' : 'Bestätigung des Herstellers per E-Mail'}</strong> vom {germanDates(c.confirmed_at)}
+        {who ? ` (${who})` : ''}
+        {c.note ? (
+          <>
+            : <LinkedText text={c.note} />
+          </>
+        ) : null}
+      </li>,
+    )
+  }
+  if (range)
+    items.push(
+      <li key="range">
+        <strong>Regel von {range.manufacturer}</strong>
+        {range.scope ? ` („${range.scope}“)` : ''} vom {germanDates(range.confirmed_at ?? '')}
+        {range.quote ? <>: „{range.quote}“</> : null}
+        {range.source_url ? (
+          <>
+            {' '}
+            · <LinkedText text={range.source_url} />
+          </>
+        ) : (
+          ' · aus einer E-Mail des Herstellers'
+        )}
+      </li>,
+    )
+  if (spur)
+    items.push(
+      <li key="spur">
+        <strong>Regel von {spur.manufacturer}:</strong> Spuren werden immer ausgewiesen
+        {spur.quote ? <>: „{spur.quote}“</> : null}
+        {spur.source_url ? (
+          <>
+            {' '}
+            · <LinkedText text={spur.source_url} />
+          </>
+        ) : null}
+      </li>,
+    )
+  if (product.certified_label) items.push(<li key="logo"><strong>Glutenfrei-Logo</strong> auf der Packung{product.certification_note ? ` (${product.certification_note})` : ''}</li>)
+  return (
+    <section className="card stack" aria-label="Quellen">
+      <h3>Woher kommt die Einstufung?</h3>
+      {items.length > 0 ? (
+        <ul>{items}</ul>
+      ) : (
+        <p className="small">
+          Es ist keine Quelle gespeichert. Die Einstufung beruht nur auf der Zutatenliste von der Packung.
+          {isAdmin ? ' Tragt unten bei „Hersteller“ die Website ein, dann wird sie untersucht.' : ''}
+        </p>
+      )}
+    </section>
   )
 }
