@@ -16,6 +16,8 @@ export interface MailProduct {
 /** Eine Regel des Herstellers für einen Teil seines Sortiments, wie sie aus der Mail gelesen wurde. */
 export interface MailScope {
   label: string
+  /** yes: Hersteller sagt glutenfrei · no: Hersteller sagt nicht glutenfrei / Spuren möglich */
+  verdict: 'yes' | 'no'
   kind: 'alle' | 'mono' | 'mischung'
   includeTerms: string[]
   excludeTerms: string[]
@@ -59,7 +61,7 @@ export interface AiReading {
   date: string
   applies_to_all?: boolean
   scope_quote?: string
-  scopes?: { label: string; kind: 'alle' | 'mono' | 'mischung'; include_terms: string[]; exclude_terms: string[]; condition?: string; quote: string }[]
+  scopes?: { label: string; verdict?: 'yes' | 'no'; kind: 'alle' | 'mono' | 'mischung'; include_terms: string[]; exclude_terms: string[]; condition?: string; quote: string }[]
   products: { name: string; brand: string; barcode: string; article_number?: string; verdict: Verdict; quote: string }[]
 }
 
@@ -97,6 +99,7 @@ export function mergeAnalysis(parsed: ParsedEmail, ai: AiReading | null, aiError
   const scopes: MailScope[] = (ai?.scopes ?? [])
     .map((s) => ({
       label: clean(s.label) || 'Sortiment',
+      verdict: s.verdict === 'no' ? ('no' as const) : ('yes' as const),
       kind: s.kind === 'mono' || s.kind === 'mischung' ? s.kind : ('alle' as const),
       includeTerms: (s.include_terms ?? []).map(clean).filter(Boolean),
       excludeTerms: (s.exclude_terms ?? []).map(clean).filter(Boolean),

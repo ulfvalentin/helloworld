@@ -163,6 +163,7 @@ interface Row {
 /** Eine Regel des Herstellers, bearbeitbar vor dem Speichern. */
 interface ScopeRow {
   label: string
+  verdict: 'yes' | 'no'
   kind: 'alle' | 'mono' | 'mischung'
   include: string
   exclude: string
@@ -173,8 +174,8 @@ interface ScopeRow {
 
 function toScopeRows(a: EmailAnalysis): ScopeRow[] {
   if (a.scopes.length)
-    return a.scopes.map((s) => ({ label: s.label, kind: s.kind, include: s.includeTerms.join(', '), exclude: s.excludeTerms.join(', '), condition: s.condition, quote: s.quote ?? '', save: true }))
-  return a.wholeRange ? [{ label: 'Ganzes Sortiment', kind: 'alle', include: '', exclude: '', condition: '', quote: a.wholeRange, save: true }] : []
+    return a.scopes.map((s) => ({ label: s.label, verdict: s.verdict, kind: s.kind, include: s.includeTerms.join(', '), exclude: s.excludeTerms.join(', '), condition: s.condition, quote: s.quote ?? '', save: true }))
+  return a.wholeRange ? [{ label: 'Ganzes Sortiment', verdict: 'yes', kind: 'alle', include: '', exclude: '', condition: '', quote: a.wholeRange, save: true }] : []
 }
 
 let rowKey = 0
@@ -363,6 +364,7 @@ export function EmailImport({
           scope_terms: list(sc.include).length ? list(sc.include) : null,
           exclude_terms: list(sc.exclude).length ? list(sc.exclude) : null,
           ingredient_kind: sc.kind === 'alle' ? null : sc.kind,
+          verdict: sc.verdict,
         })
       }
       track('confirmation_saved', { products: 0, rules: chosenScopes.length, source: fromInbox ? 'posteingang' : 'manuell', ki: analysis?.source === 'ki' })
@@ -438,6 +440,7 @@ export function EmailImport({
             scope_terms: list(sc.include).length ? list(sc.include) : null,
             exclude_terms: list(sc.exclude).length ? list(sc.exclude) : null,
             ingredient_kind: sc.kind === 'alle' ? null : sc.kind,
+            verdict: sc.verdict,
           }).catch(() => undefined)
         }
       }
@@ -704,6 +707,18 @@ export function EmailImport({
                   <strong>Diese Regel speichern</strong>
                 </label>
                 <label>
+                  Der Hersteller sagt für diese Gruppe
+                  <select value={sc.verdict} onChange={(e) => setScopes((l) => l.map((x, k) => (k === idx ? { ...x, verdict: e.target.value as 'yes' | 'no' } : x)))}>
+                    <option value="yes">glutenfrei</option>
+                    <option value="no">NICHT glutenfrei (Spuren möglich / keine Zusage)</option>
+                  </select>
+                </label>
+                <p className={`rule-result ${sc.verdict === 'yes' ? 'ok' : 'bad'}`}>
+                  {sc.verdict === 'yes'
+                    ? `Ergebnis: ${sc.kind === 'mono' ? 'Produkte mit einer Zutat' : sc.kind === 'mischung' ? 'Mischungen' : 'Produkte'}${sc.include.trim() ? ` mit „${sc.include.trim()}“ im Namen` : ''} gelten als „Sicher glutenfrei“ – nur ohne glutenhaltige Zutat.`
+                    : `Ergebnis: ${sc.kind === 'mono' ? 'Produkte mit einer Zutat' : sc.kind === 'mischung' ? 'Mischungen' : 'Produkte'}${sc.include.trim() ? ` mit „${sc.include.trim()}“ im Namen` : ''} gelten als „Gluten“ (Spuren möglich) – keine Zusage des Herstellers.`}
+                </p>
+                <label>
                   Bezeichnung der Gruppe
                   <input value={sc.label} onChange={(e) => setScopes((l) => l.map((x, k) => (k === idx ? { ...x, label: e.target.value } : x)))} autoComplete="off" placeholder="z. B. Gewürzmischungen" />
                 </label>
@@ -725,13 +740,13 @@ export function EmailImport({
                   Ausnahmen (diese Produkte gelten nicht, durch Komma getrennt)
                   <textarea rows={2} value={sc.exclude} onChange={(e) => setScopes((l) => l.map((x, k) => (k === idx ? { ...x, exclude: e.target.value } : x)))} />
                 </label>
-                <small>Immer: Nur ohne glutenhaltige Zutat. Gilt 6 Monate ab dem Datum der Mail. Bedingungen, die die App nicht prüfen kann (z. B. Werk, Charge), bitte als Ausnahme eintragen.</small>
+                <small>{sc.verdict === 'yes' ? 'Immer: Nur ohne glutenhaltige Zutat. ' : ''}Gilt 6 Monate ab dem Datum der Mail. Bedingungen, die die App nicht prüfen kann (z. B. Werk, Charge), bitte als Ausnahme eintragen.</small>
               </div>
             ))}
             {isAdmin && (saveRange || rulesOnly) && (analysis.wholeRange || rulesOnly) && (
               <button
                 type="button"
-                onClick={() => setScopes((l) => [...l, { label: 'Neue Regel', kind: 'alle', include: '', exclude: '', condition: '', quote: '', save: true }])}
+                onClick={() => setScopes((l) => [...l, { label: 'Neue Regel', verdict: 'yes', kind: 'alle', include: '', exclude: '', condition: '', quote: '', save: true }])}
               >
                 + Regel hinzufügen
               </button>

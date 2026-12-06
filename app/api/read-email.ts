@@ -21,6 +21,8 @@ export interface EmailScope {
   /** kurze Bezeichnung, z. B. „Monogewürze“ */
   label: string
   /** alle: jedes Produkt (der Reihe) · mono: nur Produkte mit einer einzigen Zutat · mischung: nur Mischungen (mehrere Zutaten) */
+  /** yes: die Firma sagt, diese Gruppe ist glutenfrei · no: die Firma sagt, sie ist NICHT glutenfrei (Spuren möglich, enthält Gluten, keine Zusage) */
+  verdict: 'yes' | 'no'
   kind: 'alle' | 'mono' | 'mischung'
   /** Wörter im Produktnamen, an denen man diese Produkte erkennt; leer = nicht eingeschränkt */
   include_terms: string[]
@@ -73,13 +75,14 @@ export const SCHEMA = {
         type: 'object',
         properties: {
           label: { type: 'string', description: 'kurze Bezeichnung der Gruppe, z. B. "Monogewürze"' },
+          verdict: { type: 'string', enum: ['yes', 'no'], description: 'yes: die Firma sagt, diese Gruppe ist glutenfrei. no: die Firma sagt, sie ist NICHT glutenfrei (z. B. Spuren von Gluten möglich, enthält Gluten, keine Zusage)' },
           kind: { type: 'string', enum: ['alle', 'mono', 'mischung'], description: 'mono: nur Produkte mit einer einzigen Zutat; mischung: nur Mischungen; alle: jedes Produkt der Gruppe' },
           include_terms: { type: 'array', items: { type: 'string' }, description: 'Wörter im Produktnamen, an denen man Produkte der Gruppe erkennt; leer, wenn die Gruppe nicht über Namen einzugrenzen ist' },
           exclude_terms: { type: 'array', items: { type: 'string' }, description: 'Ausnahmen: Produkte oder Namensteile, für die die Firma Glutenfreiheit NICHT zusichert (so genau wie in der Mail)' },
           condition: { type: 'string', description: 'Bedingung der Firma in Worten, z. B. "nur wenn keine glutenhaltigen Zutaten enthalten sind"; leer, wenn keine genannt' },
           quote: { type: 'string', description: 'Wörtlicher Satz der Firma zu dieser Gruppe' },
         },
-        required: ['label', 'kind', 'include_terms', 'exclude_terms', 'condition', 'quote'],
+        required: ['label', 'verdict', 'kind', 'include_terms', 'exclude_terms', 'condition', 'quote'],
       },
     },
     products: {
@@ -114,7 +117,10 @@ zitiere den Satz in scope_quote; einzeln genannte Produkte trotzdem in products 
 applies_to_all setzen, wenn die Firma für das ganze Sortiment oder für ganze Produktgruppen ausdrücklich Glutenfreiheit zusichert.
 Verwandle die Aussagen der Firma in Regeln (scopes), eine je Produktgruppe. Beispiel: „Alle Monogewürze sind glutenfrei, außer X und Y;
 Gewürzmischungen sind glutenfrei, wenn sie keine glutenhaltigen Zutaten enthalten“ ergibt zwei Regeln: Monogewürze (kind mono, exclude_terms X, Y)
-und Gewürzmischungen (kind mischung). Ausnahmen gehören in exclude_terms der Regel, nicht in eine eigene Regel. Gehe die Mail vor der Antwort Satz für Satz durch: Jede Aussage über eine andere Produktgruppe oder mit einer anderen Bedingung
+und Gewürzmischungen (kind mischung). Ausnahmen gehören in exclude_terms der Regel, nicht in eine eigene Regel. Jede Regel hat ein verdict: yes, wenn die Firma die Gruppe als glutenfrei bezeichnet, no, wenn sie sagt, dass Spuren von Gluten möglich sind,
+die Gruppe Gluten enthält oder keine Zusage gemacht wird (z. B. eine Farbkategorie „rot: mögliche Spuren von Weizen <100 ppm“). Nimm auch
+Gruppen mit verdict no auf: Sie sind genauso wichtig wie die glutenfreien.
+Gehe die Mail vor der Antwort Satz für Satz durch: Jede Aussage über eine andere Produktgruppe oder mit einer anderen Bedingung
 (z. B. Monogewürze, Gewürzmischungen, Kräuter, Salze, Zubereitungen, Bio-Linie) ist eine eigene Regel. Lass keine Gruppe weg, auch wenn sie
 nur in einem Nebensatz steht. Sagt die Firma, dass NICHT alles glutenfrei ist, sondern nur
 unter Bedingungen, gib genau diese Gruppen und Bedingungen als scopes zurück (auch wenn kein einzelnes Produkt genannt wird). Nennt sie nur
