@@ -694,11 +694,18 @@ export function EmailImport({
                 <span>Als Regeln für {company || 'diesen Hersteller'} merken (gelten 6 Monate und werden bei jedem späteren Scan geprüft)</span>
               </label>
             )}
+            {isAdmin && rulesOnly && (
+              <p className="small">Fehlt eine Regel aus der Mail? Unten mit „Regel hinzufügen“ ergänzen oder die Mail mit „Erneut auslesen“ noch einmal lesen lassen.</p>
+            )}
             {analysis.wholeRange && isAdmin && (saveRange || rulesOnly) && scopes.map((sc, idx) => (
               <div key={idx} className="card stack sub" aria-label={`Regel ${sc.label}`}>
                 <label className="check-row">
                   <input type="checkbox" checked={sc.save} onChange={(e) => setScopes((l) => l.map((x, k) => (k === idx ? { ...x, save: e.target.checked } : x)))} />
-                  <strong>{sc.label || 'Regel'}</strong>
+                  <strong>Diese Regel speichern</strong>
+                </label>
+                <label>
+                  Bezeichnung der Gruppe
+                  <input value={sc.label} onChange={(e) => setScopes((l) => l.map((x, k) => (k === idx ? { ...x, label: e.target.value } : x)))} autoComplete="off" placeholder="z. B. Gewürzmischungen" />
                 </label>
                 {sc.condition && <p className="small"><strong>Bedingung:</strong> {sc.condition}</p>}
                 {sc.quote && <small>„{sc.quote}“</small>}
@@ -721,6 +728,14 @@ export function EmailImport({
                 <small>Immer: Nur ohne glutenhaltige Zutat. Gilt 6 Monate ab dem Datum der Mail. Bedingungen, die die App nicht prüfen kann (z. B. Werk, Charge), bitte als Ausnahme eintragen.</small>
               </div>
             ))}
+            {isAdmin && (saveRange || rulesOnly) && (analysis.wholeRange || rulesOnly) && (
+              <button
+                type="button"
+                onClick={() => setScopes((l) => [...l, { label: 'Neue Regel', kind: 'alle', include: '', exclude: '', condition: '', quote: '', save: true }])}
+              >
+                + Regel hinzufügen
+              </button>
+            )}
             {!rulesOnly && rows.length === 1 && !rows[0].name.trim() && rows[0].target === 'new' && (
               <label>
                 Welches Produkt? (z. B. Bio Haferflocken)

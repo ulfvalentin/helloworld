@@ -114,7 +114,9 @@ zitiere den Satz in scope_quote; einzeln genannte Produkte trotzdem in products 
 applies_to_all setzen, wenn die Firma für das ganze Sortiment oder für ganze Produktgruppen ausdrücklich Glutenfreiheit zusichert.
 Verwandle die Aussagen der Firma in Regeln (scopes), eine je Produktgruppe. Beispiel: „Alle Monogewürze sind glutenfrei, außer X und Y;
 Gewürzmischungen sind glutenfrei, wenn sie keine glutenhaltigen Zutaten enthalten“ ergibt zwei Regeln: Monogewürze (kind mono, exclude_terms X, Y)
-und Gewürzmischungen (kind mischung). Ausnahmen gehören in exclude_terms der Regel, nicht in eine eigene Regel. Sagt die Firma, dass NICHT alles glutenfrei ist, sondern nur
+und Gewürzmischungen (kind mischung). Ausnahmen gehören in exclude_terms der Regel, nicht in eine eigene Regel. Gehe die Mail vor der Antwort Satz für Satz durch: Jede Aussage über eine andere Produktgruppe oder mit einer anderen Bedingung
+(z. B. Monogewürze, Gewürzmischungen, Kräuter, Salze, Zubereitungen, Bio-Linie) ist eine eigene Regel. Lass keine Gruppe weg, auch wenn sie
+nur in einem Nebensatz steht. Sagt die Firma, dass NICHT alles glutenfrei ist, sondern nur
 unter Bedingungen, gib genau diese Gruppen und Bedingungen als scopes zurück (auch wenn kein einzelnes Produkt genannt wird). Nennt sie nur
 einzelne Produkte (etwa mit Barcode oder Artikelnummer) als glutenfrei, ist applies_to_all false, und alle anderen
 Produkte sind NICHT bestätigt. Barcode (EAN) und Artikelnummer genau so übernehmen, wie sie in der Mail stehen.
